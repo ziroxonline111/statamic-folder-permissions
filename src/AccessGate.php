@@ -38,11 +38,14 @@ class AccessGate
             return $allowed ? null : false;
         }
 
-        if (in_array($ability, ['move', 'rename', 'delete'], true)) {
-            return static::folderIsChangeable($access, $item) ? null : false;
+        // Statamic asks "view" of a folder before it zips the folder and
+        // everything inside it. Any other question about a folder (move,
+        // rename, delete, or one a custom policy adds) changes the folder.
+        if ($ability === 'view') {
+            return $access->canSeeAll($item->container()->handle(), $item->path()) ? null : false;
         }
 
-        return null;
+        return static::folderIsChangeable($access, $item) ? null : false;
     }
 
     /**

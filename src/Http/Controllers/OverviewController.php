@@ -37,6 +37,8 @@ class OverviewController extends CpController
             'checkUrl' => cp_route('karelia-folder-permissions.check'),
             'settingsUrl' => $addon && User::current()->can('editSettings', $addon) ? $addon->settingsUrl() : null,
             'ruleCount' => count($rules),
+            'problem' => Rules::problem(),
+            'rulesFile' => Rules::file(),
             'canCheckPeople' => $this->canViewUsers(),
             'pro' => (bool) config('statamic.editions.pro'),
         ]);

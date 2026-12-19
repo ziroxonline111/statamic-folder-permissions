@@ -3,6 +3,7 @@
 namespace KareliaLabs\FolderPermissions\Tests;
 
 use Illuminate\Support\Facades\Storage;
+use KareliaLabs\FolderPermissions\FolderAccess;
 use KareliaLabs\FolderPermissions\Rules;
 use PHPUnit\Framework\Attributes\Test;
 use Statamic\Facades\Addon;
@@ -26,7 +27,6 @@ class RulesTest extends TestCase
             ->patchJson(cp_route('addons.settings.update', $slug), [
                 'rules' => [
                     ['_id' => 'one', 'roles' => ['editor'], 'groups' => [], 'container' => ['assets'], 'folder' => '/north/', 'access' => 'full'],
-                    ['_id' => 'two', 'roles' => [], 'groups' => [], 'container' => ['assets'], 'folder' => 'south', 'access' => 'full'],
                 ],
             ])
             ->assertOk();
@@ -35,7 +35,22 @@ class RulesTest extends TestCase
 
         $this->assertSame([
             ['roles' => ['editor'], 'groups' => [], 'container' => 'assets', 'folder' => 'north', 'access' => Rules::FULL],
-        ], Rules::all(), 'The second rule names nobody and must be ignored.');
+        ], Rules::all());
+    }
+
+    #[Test]
+    public function a_rule_that_names_nobody_is_ignored()
+    {
+        // The settings page refuses to save one, but a file edited by hand may have it.
+        $this->rules([
+            ['roles' => ['editor'], 'groups' => [], 'container' => 'assets', 'folder' => 'north', 'access' => 'full'],
+            ['roles' => [], 'groups' => [], 'container' => 'assets', 'folder' => 'south', 'access' => 'full'],
+        ]);
+
+        $this->assertFalse(Rules::unreadable());
+        $this->assertSame([
+            ['roles' => ['editor'], 'groups' => [], 'container' => 'assets', 'folder' => 'north', 'access' => Rules::FULL],
+        ], Rules::all());
     }
 
     #[Test]
@@ -141,5 +156,69 @@ class RulesTest extends TestCase
         $this->actingAs($editor);
 
         $this->assertTrue($editor->can('view', Asset::find('assets::south/secret.txt')));
+    }
+
+    #[Test]
+    public function an_access_value_it_does_not_know_counts_as_hidden()
+    {
+        $this->role('editor', $this->allAssetPermissions());
+        $this->rules([
+            ['roles' => ['editor'], 'container' => 'assets', 'folder' => '', 'access' => 'full'],
+            ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'south', 'access' => 'hiden'],
+            ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'north/archive', 'access' => 7],
+            ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'shared', 'access' => ' View '],
+            ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'north/sub', 'access' => null],
+        ]);
+
+        $editor = $this->user('editor@example.com', ['editor']);
+        $access = FolderAccess::for($editor);
+
+        $this->assertFalse(Rules::unreadable());
+        $this->assertSame(Rules::HIDDEN, $access->level('assets', 'south'));
+        $this->assertSame(Rules::HIDDEN, $access->level('assets', 'north/archive'));
+        $this->assertSame(Rules::VIEW, $access->level('assets', 'shared'));
+        $this->assertSame(Rules::FULL, $access->level('assets', 'north/sub'), 'No access value is the settings page\'s default, Full access.');
+        $this->assertSame(Rules::FULL, $access->level('assets', 'north'));
+
+        $this->actingAs($editor)->getJson($this->cp('assets/browse/folders/assets/south'))->assertForbidden();
+    }
+
+    #[Test]
+    public function a_role_without_rules_for_a_container_adds_nothing_there()
+    {
+        $this->role('editor', $this->allAssetPermissions());
+        $this->role('plain', $this->allAssetPermissions());
+        $this->rules([
+            ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'north', 'access' => 'full'],
+        ]);
+
+        $both = $this->user('both@example.com', ['editor', 'plain']);
+
+        $this->actingAs($both)->getJson($this->cp('assets/browse/folders/assets/north'))->assertOk();
+        $this->actingAs($both)->getJson($this->cp('assets/browse/folders/assets/south'))->assertForbidden();
+    }
+
+    #[Test]
+    public function to_hide_one_folder_open_the_container_and_hide_that_folder()
+    {
+        $this->role('editor', $this->allAssetPermissions());
+        $editor = $this->user('editor@example.com', ['editor']);
+
+        // A Hidden rule on its own leaves nothing open in the container.
+        $this->rules([
+            ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'south', 'access' => 'hidden'],
+        ]);
+
+        $this->actingAs($editor)->getJson($this->cp('assets/browse/folders/assets/north'))->assertForbidden();
+
+        // The way to hide just one folder, as the settings page explains it.
+        $this->rules([
+            ['roles' => ['editor'], 'container' => 'assets', 'folder' => '', 'access' => 'full'],
+            ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'south', 'access' => 'hidden'],
+        ]);
+
+        $this->actingAs($editor)->getJson($this->cp('assets/browse/folders/assets'))->assertOk();
+        $this->actingAs($editor)->getJson($this->cp('assets/browse/folders/assets/north'))->assertOk();
+        $this->actingAs($editor)->getJson($this->cp('assets/browse/folders/assets/south'))->assertForbidden();
     }
 }

@@ -2,8 +2,10 @@
 
 namespace KareliaLabs\FolderPermissions\Tests;
 
+use KareliaLabs\FolderPermissions\Rules;
 use KareliaLabs\FolderPermissions\Settings;
 use PHPUnit\Framework\Attributes\Test;
+use Statamic\Facades\Addon;
 
 class SettingsTest extends TestCase
 {
@@ -18,5 +20,49 @@ class SettingsTest extends TestCase
         // Who on the first row, then where and how. Cards only size fields at widths like these.
         $this->assertSame(['roles', 'groups', 'container', 'folder', 'access'], array_column($grid['fields'], 'handle'));
         $this->assertSame([50, 50, 33, 33, 33], array_map(fn ($field) => $field['field']['width'], $grid['fields']));
+    }
+
+    private function save(array $rules)
+    {
+        $this->role('editor', $this->allAssetPermissions());
+
+        return $this->actingAs($this->super())->patchJson(
+            cp_route('addons.settings.update', Addon::get(Rules::PACKAGE)->slug()),
+            ['rules' => collect($rules)->map(fn ($rule, $i) => $rule + [
+                '_id' => "rule-{$i}",
+                'roles' => [],
+                'groups' => [],
+                'container' => ['assets'],
+                'folder' => null,
+                'access' => 'full',
+            ])->all()]
+        );
+    }
+
+    #[Test]
+    public function a_rule_must_be_for_a_role_or_a_user_group()
+    {
+        $this->save([
+            ['roles' => ['editor'], 'folder' => 'north'],
+            ['folder' => 'south'],
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['rules' => 'Rule 2 needs at least one role or user group.']);
+
+        $this->save([['roles' => ['editor'], 'folder' => 'north']])->assertOk();
+    }
+
+    #[Test]
+    public function a_folder_cannot_be_called_dot_or_dot_dot()
+    {
+        foreach (['north/../south', '..', './north', 'north\\..'] as $folder) {
+            $this->save([['roles' => ['editor'], 'folder' => $folder]])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['rules' => 'Rule 1: a folder cannot be called "." or "..".']);
+        }
+
+        foreach (['north', '/north/archive/', 'sites/{site}', 'my.folder', '...'] as $folder) {
+            $this->save([['roles' => ['editor'], 'folder' => $folder]])->assertOk();
+        }
     }
 }

@@ -15,7 +15,7 @@ class Settings
                     'sections' => [
                         [
                             'display' => __('Folder rules'),
-                            'instructions' => __('A role or user group with a rule for a container only sees the folders its rules allow there. The most specific rule wins, and with several roles the most generous one. Write folders like `regions/north`, leave Folder empty for the whole container, and use `{site}` for each site the person has access to, as in `sites/{site}`. Super admins and people who may configure asset containers always see everything. Check the result under Tools → Folder Permissions.'),
+                            'instructions' => __('A role or user group with a rule for a container only sees the folders its rules allow there, and the most specific rule wins. When several of a person\'s roles or groups have rules for a container, the most generous result counts; a role or group without rules there adds nothing. To hide just one folder, add a Full access rule with Folder left empty, then a Hidden rule for that folder. Write folders like `regions/north`, and use `{site}` for each site the person has access to, as in `sites/{site}`. Super admins and people who may configure asset containers always see everything. Check the result under Tools → Folder Permissions.'),
                             'fields' => [
                                 [
                                     'handle' => 'rules',
@@ -24,6 +24,7 @@ class Settings
                                         'display' => __('Rules'),
                                         'hide_display' => true,
                                         'full_width_setting' => true,
+                                        'validate' => ['new '.Validation\CompleteRules::class],
                                         // One card per rule, not a table: in a grid table, Statamic loads each
                                         // row twice, and the pickers in saved rules lose their options.
                                         'mode' => 'stacked',

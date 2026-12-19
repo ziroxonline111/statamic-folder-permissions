@@ -1,10 +1,10 @@
 # Karelia Folder Permissions
 
-Folder permissions for Statamic assets. **[Buy on the Statamic Marketplace](https://statamic.com/addons/karelia-labs/karelia-folder-permissions)** · [Product page](https://karelialabs.com/tools/karelia-folder-permissions) · [Documentation](https://ziroxonline111.github.io/karelia-labs/products/karelia-folder-permissions/docs/) · [Support](https://ziroxonline111.github.io/karelia-labs/products/karelia-folder-permissions/support/) · [Security](https://ziroxonline111.github.io/karelia-labs/products/karelia-folder-permissions/security/) · [Privacy](https://ziroxonline111.github.io/karelia-labs/products/karelia-folder-permissions/privacy/) · [EULA](https://ziroxonline111.github.io/karelia-labs/products/karelia-folder-permissions/eula/)
+Folder permissions for Statamic assets. **[Product page](https://ziroxonline111.github.io/karelia-labs/products/karelia-folder-permissions/)** · [Documentation](https://ziroxonline111.github.io/karelia-labs/products/karelia-folder-permissions/docs/) · [Support](https://ziroxonline111.github.io/karelia-labs/products/karelia-folder-permissions/support/) · [Security](https://ziroxonline111.github.io/karelia-labs/products/karelia-folder-permissions/security/) · [Privacy](https://ziroxonline111.github.io/karelia-labs/products/karelia-folder-permissions/privacy/) · [EULA](https://ziroxonline111.github.io/karelia-labs/products/karelia-folder-permissions/eula/)
 
-Give each role or user group its own asset folders. The north team works in `regions/north`, editors may use the brand files but not change them, and the legal folder never shows up for anyone who should not see it. The rules hold in the asset browser, in search, in the file picker of your entries, for uploads and for every file and folder action in the Control Panel.
+Give each role or user group its own asset folders. The north team works in `regions/north`, editors may use the brand files but not change them, and the legal folder never shows up for anyone who should not see it. The rules hold in the asset browser, in search, in the file picker of your entries, for uploads and for every file and folder action on Statamic's own Control Panel screens.
 
-![Tools → Folder Permissions shows every folder a role can reach, and what it may do there](docs/overview.png)
+![Tools → Folder Permissions shows every folder a role can reach, and what it may do there](https://raw.githubusercontent.com/ziroxonline111/statamic-folder-permissions/main/docs/overview.png)
 
 ## Why
 
@@ -13,14 +13,15 @@ Statamic sets asset permissions per container. Anyone who may view a container s
 ## Features
 
 - **Three levels per folder:** *Full access*, *View only* or *Hidden*, for any role or user group, on any folder and everything inside it.
-- **The most specific rule wins.** Hide `regions` but open `regions/north`. With several roles or groups, the most generous result counts.
-- **Every way into a folder is covered:** the folder listing, search (with or without a search index), the file picker in entries, opening a file by its address, downloads and thumbnails, uploads (also when a whole folder is dragged in), and the actions *Edit*, *Rename*, *Move*, *Replace*, *Reupload*, *Duplicate*, *Crop* and *Delete*.
+- **The most specific rule wins.** Hide `regions` but open `regions/north`. When several of a person's roles or groups have rules for a container, the most generous result counts.
+- **Every way into a folder on Statamic's own screens is covered:** the folder listing, search (with or without a search index), the file picker in entries, opening a file's Control Panel page, downloads and thumbnails, uploads (also when a whole folder is dragged in), and the actions *Edit*, *Rename*, *Move*, *Replace*, *Reupload*, *Duplicate*, *Crop* and *Delete*.
 - **Folders too.** Creating, renaming, moving and deleting folders needs full access, and the move dialogs only offer folders the person may use.
-- **Hidden means hidden.** Hidden folders are left out of listings, counts and page numbers, and opening one by its address is refused.
+- **Hidden means hidden.** Hidden folders are left out of listings, counts and page numbers, and opening one by its Control Panel address is refused.
 - **One folder per site.** On a multisite install, `sites/{site}` gives each person the folder of every site they have access to.
 - **See who sees what.** *Tools → Folder Permissions* shows a role, a user group or one person every folder and what they may do there.
 - **Rules only take access away.** Statamic's own permissions still decide what someone may do, so a rule never gives anyone more.
 - **No lock-outs.** Super admins and people who may configure asset containers always see everything.
+- **Safe when something is wrong.** If the rules cannot be read, every folder closes for everyone else until they are fixed, so a broken file never opens everything.
 - **Set up in the Control Panel.** No code and no config file.
 
 ## Requirements
@@ -57,8 +58,9 @@ Everything else in that container is hidden from the north team. The folders on 
 
 - A role or user group with at least one rule for a container only sees what its rules allow there. Containers without a rule for it are not affected.
 - For each role or group, the most specific rule wins: `regions/north` before `regions`.
-- Someone with several roles or groups gets the most generous result.
+- When several of a person's roles or groups have rules for a container, the most generous result counts. A role or group without rules for that container adds nothing there: once any of a person's roles or groups has a rule for it, only the rules decide what that person sees.
 - Leave **Folder** empty to cover the whole container.
+- To hide just one folder, add a rule with **Full access** and **Folder** left empty, then a **Hidden** rule for that folder. A Hidden rule on its own leaves nothing open in that container.
 - `{site}` in a folder stands for the handle of each site the person has access to, so `sites/{site}` becomes `sites/en`, `sites/de` and so on.
 - Moving or deleting a folder needs full access to the folder, to the folder it is in and to every folder inside it.
 - Super admins and people with *Configure asset containers* are never restricted.
@@ -73,9 +75,13 @@ Super admins, people with *Configure addons*, and people with the addon's own pe
 
 - **It protects the Control Panel.** The rules decide what people see and do in the Control Panel. Files in a container with public URLs can still be opened by anyone who has the link, and your templates, the REST API and GraphQL are not affected. Keep private files in a container without public URLs.
 - **Files already chosen in an entry stay in it.** If an entry uses a file from a folder someone cannot see, the field still shows the file's name, so saving the entry never drops it. They cannot open that file, pick other files from the folder or upload to it.
+- **If the rules cannot be read**, for example because a merge conflict was left in the settings file, every asset folder is closed to everyone except super admins and people who may configure asset containers until the file is fixed. *Tools → Folder Permissions* shows the error, and it is also written to your site's log. Fix the file by hand: Statamic's settings page cannot open a file that does not parse.
+- **Upload and Create Folder stay visible.** Statamic shows these buttons for the whole container, so they also appear in view-only folders and in folders that are only the way to another. Using them there is refused with a message.
+- **Other addons' own pages are not covered.** An addon that shows files on its own Control Panel pages without asking Statamic's permissions is outside the rules. Statamic's asset browser, fields and actions are covered.
+- **It builds on Statamic's own asset screens.** To leave out what someone may not see, it replaces Statamic's asset browser controller and its two move actions with extended versions, so another addon that replaces the same classes cannot be used alongside it. If a Statamic update changes what those screens send, Folder Permissions refuses the request rather than show too much.
 - **Folder names are compared without regard to upper and lower case**, so a rule for `Brand` also covers `brand`. This keeps rules safe on servers where both names are the same folder.
 - **The rules are saved with Statamic's addon settings**, by default in `resources/addons/statamic-folder-permissions.yaml`, so they can go into git with the rest of your site.
-- **Nothing leaves your server.** The addon has no telemetry and never contacts us.
+- **Nothing leaves your server.** The addon has no telemetry and never contacts us. It writes to your site's log only when its rules cannot be read.
 
 ## Uninstalling
 

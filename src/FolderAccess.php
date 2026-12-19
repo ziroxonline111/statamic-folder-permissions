@@ -15,7 +15,12 @@ use Statamic\Facades\User;
  * Super admins and users who may configure asset containers are never restricted.
  *
  * Inside one role or group, the most specific rule wins ("north" full, but
- * "north/archive" view only). Across roles and groups, the most generous wins.
+ * "north/archive" view only). When several of the user's roles and groups have
+ * rules for a container, the most generous of their results counts. Roles and
+ * groups without rules for that container add nothing there.
+ *
+ * When the rules cannot be read, every user who is not exempt is restricted
+ * in every container and may open nothing, until the rules are fixed.
  *
  * Rules only ever take access away. What a user may do in a folder they can
  * reach is still decided by Statamic's own permissions.
@@ -81,9 +86,18 @@ class FolderAccess
             || $this->user->hasPermission('configure asset containers');
     }
 
+    /**
+     * Whether everything is closed to this user because the rules cannot be read.
+     */
+    public function locked(): bool
+    {
+        return ! $this->exempt() && Rules::unreadable();
+    }
+
     public function restricts(?string $container): bool
     {
-        return $container !== null && ! $this->exempt() && ! empty($this->grants[$container]);
+        return $container !== null && ! $this->exempt()
+            && (! empty($this->grants[$container]) || Rules::unreadable());
     }
 
     public function level(?string $container, $folder): int
@@ -95,7 +109,7 @@ class FolderAccess
         $folder = Rules::key($folder);
         $best = Rules::HIDDEN;
 
-        foreach ($this->grants[$container] as $folders) {
+        foreach ($this->grants[$container] ?? [] as $folders) {
             $length = -1;
             $level = null;
 
@@ -130,6 +144,31 @@ class FolderAccess
     public function canChange(?string $container, $folder): bool
     {
         return $this->level($container, $folder) === Rules::FULL;
+    }
+
+    /**
+     * Whether the files in a folder and in every folder inside it may be seen,
+     * as downloading a whole folder needs.
+     */
+    public function canSeeAll(?string $container, $folder): bool
+    {
+        if (! $this->restricts($container)) {
+            return true;
+        }
+
+        $folder = Rules::normalize($folder);
+
+        if (! $this->canSee($container, $folder)) {
+            return false;
+        }
+
+        foreach (AssetContainer::find($container)?->folders($folder === '' ? '/' : $folder, true) ?? [] as $path) {
+            if (! $this->canSee($container, $path)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

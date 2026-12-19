@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { Head } from '@statamic/cms/inertia';
-import { Alert, Badge, Button, Description, Header, Heading, Icon, Input, Panel, Select } from '@statamic/cms/ui';
+import { Alert, Badge, Button, Description, Field, Header, Heading, Icon, Input, Panel, Select } from '@statamic/cms/ui';
 import { http } from '../http.js';
 
 const props = defineProps({
@@ -9,9 +9,24 @@ const props = defineProps({
     checkUrl: String,
     settingsUrl: { type: String, default: null },
     ruleCount: { type: Number, default: 0 },
+    problem: { type: String, default: null },
+    rulesFile: { type: String, default: null },
     pro: { type: Boolean, default: true },
     canCheckPeople: { type: Boolean, default: false },
 });
+
+const problemText = computed(() => [
+    __('Until they can be read, every asset folder is closed to everyone except super admins and people who may configure asset containers.'),
+    props.rulesFile
+        ? __('Fix :file by hand, for example a merge conflict left in it, then reload this page.', { file: props.rulesFile })
+        : __('Fix the rules where your site keeps its addon settings, then reload this page.'),
+    __('The error was: :problem', { problem: props.problem }),
+].join(' '));
+
+// Each folder name is its own part of the address.
+function browseUrl(container, folder) {
+    return container.browseUrl + (folder.path ? '/' + folder.path.split('/').map(encodeURIComponent).join('/') : '');
+}
 
 const subject = ref(props.subjects.find((s) => s.ruled)?.value ?? props.subjects[0]?.value ?? null);
 const email = ref('');
@@ -77,7 +92,15 @@ onMounted(() => subject.value && check());
         />
 
         <Alert
-            v-if="!pro"
+            v-if="problem"
+            variant="error"
+            class="mb-6"
+            :heading="__('Folder Permissions cannot read its rules')"
+            :text="problemText"
+        />
+
+        <Alert
+            v-else-if="!pro"
             variant="warning"
             class="mb-6"
             :heading="__('Roles need Statamic Pro')"
@@ -94,9 +117,9 @@ onMounted(() => subject.value && check());
 
         <Panel class="mb-6">
             <div class="grid items-end gap-4 p-4" :class="{ 'sm:grid-cols-[minmax(0,20rem)_auto_minmax(0,1fr)]': canCheckPeople, 'sm:grid-cols-[minmax(0,20rem)]': !canCheckPeople }">
-                <div>
-                    <div class="text-sm font-medium mb-1.5">{{ __('Role or user group') }}</div>
+                <Field :label="__('Role or user group')" id="karelia-fp-subject">
                     <Select
+                        id="karelia-fp-subject"
                         :model-value="subject"
                         :options="subjects"
                         option-label="label"
@@ -104,13 +127,12 @@ onMounted(() => subject.value && check());
                         :placeholder="__('Choose…')"
                         @update:model-value="pick"
                     />
-                </div>
-                <div v-if="canCheckPeople" class="text-sm text-gray-500 dark:text-gray-400 sm:pb-2.5">{{ __('or') }}</div>
+                </Field>
+                <div v-if="canCheckPeople" class="text-sm text-gray-600 dark:text-gray-400 sm:pb-2.5">{{ __('or') }}</div>
                 <form v-if="canCheckPeople" class="flex items-end gap-2" @submit.prevent="check(true)">
-                    <div class="flex-1 min-w-0">
-                        <div class="text-sm font-medium mb-1.5">{{ __('A person') }}</div>
-                        <Input v-model="email" type="email" :placeholder="__('Email address')" />
-                    </div>
+                    <Field class="flex-1 min-w-0" :label="__('A person')" id="karelia-fp-email">
+                        <Input id="karelia-fp-email" v-model="email" type="email" :placeholder="__('Email address')" />
+                    </Field>
                     <Button type="submit" :text="__('Check')" :disabled="!email" :loading="loading" />
                 </form>
             </div>
@@ -158,11 +180,14 @@ onMounted(() => subject.value && check());
                             v-for="folder in container.folders"
                             :key="folder.path"
                             class="flex items-center gap-3 px-4 py-2 text-sm"
-                            :class="{ 'opacity-55': folder.access === 'hidden' }"
                         >
                             <div class="flex items-center gap-2 min-w-0" :style="{ paddingInlineStart: `${folder.depth * 1.25}rem` }">
                                 <Icon :name="folder.path === '' ? 'assets' : (folder.access === 'hidden' ? 'folder-lock' : 'folder')" class="size-4 shrink-0 text-gray-500" />
-                                <a :href="container.browseUrl + (folder.path ? '/' + folder.path : '')" class="truncate hover:underline">
+                                <a
+                                    :href="browseUrl(container, folder)"
+                                    class="truncate hover:underline"
+                                    :class="{ 'text-gray-600 dark:text-gray-400': folder.access === 'hidden' }"
+                                >
                                     {{ folder.path === '' ? __('Top level of :container', { container: container.title }) : folder.name }}
                                 </a>
                             </div>

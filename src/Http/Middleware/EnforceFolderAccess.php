@@ -28,6 +28,8 @@ use Statamic\Http\Controllers\CP\Assets\FoldersController;
  */
 class EnforceFolderAccess
 {
+    private ?FolderAccess $access = null;
+
     public function handle(Request $request, Closure $next)
     {
         $route = $request->route();
@@ -36,7 +38,7 @@ class EnforceFolderAccess
             return $next($request);
         }
 
-        $access = FolderAccess::for(User::current());
+        $access = $this->access = FolderAccess::for(User::current());
 
         if ($access->exempt()) {
             return $next($request);
@@ -293,16 +295,33 @@ class EnforceFolderAccess
 
     private function folderAction(Request $request, Closure $next, FolderAccess $access)
     {
-        if ($request->input('action') !== 'move_asset_folder') {
+        $action = $request->input('action');
+
+        if (! in_array($action, ['move_asset_folder', 'download_asset_folder'], true)) {
             return $next($request);
         }
 
         // The folders are looked up in the container named in the request's
-        // context, so the destination is checked there and in the route's.
+        // context, so they are checked there and in the route's.
         $containers = collect([
             $this->container($request->route('asset_container')),
             $this->container($request->input('context.container')),
         ])->filter()->unique();
+
+        if ($action === 'download_asset_folder') {
+            // A folder is zipped with everything inside it, so every folder
+            // inside must be one whose files the person may see.
+            foreach ((array) $request->input('selections', []) as $path) {
+                $this->deny(! is_string($path), __('This folder name is not allowed.'));
+                $this->denyUnsafe($path);
+
+                foreach ($containers as $container) {
+                    $this->deny(! $access->canSeeAll($container, $path), __('You do not have access to this folder.'));
+                }
+            }
+
+            return $next($request);
+        }
 
         $to = $request->input('values.folder');
         $this->denyUnsafe($to);
@@ -359,12 +378,19 @@ class EnforceFolderAccess
     /**
      * Refused the way Statamic refuses: a 403 with the message for requests
      * from the Control Panel's scripts, and a redirect with the message as an
-     * error for page loads.
+     * error for page loads. While the rules cannot be read, the message says
+     * so instead.
      */
     private function deny(bool $condition, string $message): void
     {
-        if ($condition) {
-            throw new AuthorizationException($message);
+        if (! $condition) {
+            return;
         }
+
+        if ($this->access?->locked()) {
+            $message = __('Folder Permissions cannot read its rules, so asset folders are closed for now. Please tell your site administrator.');
+        }
+
+        throw new AuthorizationException($message);
     }
 }
