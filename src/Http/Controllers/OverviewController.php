@@ -22,6 +22,9 @@ use Statamic\Http\Controllers\CP\CpController;
  */
 class OverviewController extends CpController
 {
+    /** At most this many folders per container are listed. */
+    public const FOLDER_LIMIT = 1000;
+
     public function index()
     {
         $this->authorizeManager();
@@ -73,13 +76,19 @@ class OverviewController extends CpController
             ])->all(),
             'containers' => AssetContainer::all()
                 ->sortBy(fn ($container) => $container->title())
-                ->map(fn ($container) => [
-                    'handle' => $container->handle(),
-                    'title' => $container->title(),
-                    'restricted' => $access->restricts($container->handle()),
-                    'browseUrl' => cp_route('assets.browse.show', $container->handle()),
-                    'folders' => $access->restricts($container->handle()) ? $access->overview($container->handle()) : [],
-                ])
+                ->map(function ($container) use ($access) {
+                    $restricted = $access->restricts($container->handle());
+                    $folders = $restricted ? $access->overview($container->handle(), self::FOLDER_LIMIT + 1) : [];
+
+                    return [
+                        'handle' => $container->handle(),
+                        'title' => $container->title(),
+                        'restricted' => $restricted,
+                        'browseUrl' => cp_route('assets.browse.show', $container->handle()),
+                        'folders' => array_slice($folders, 0, self::FOLDER_LIMIT),
+                        'truncated' => count($folders) > self::FOLDER_LIMIT,
+                    ];
+                })
                 ->values()
                 ->all(),
         ];
@@ -105,7 +114,8 @@ class OverviewController extends CpController
         ]);
 
         // Roles and groups with rules first: those are the ones worth checking.
-        return $roles->merge($groups)
+        // A role and a group may share a handle, so both lists lose their keys.
+        return $roles->values()->concat($groups->values())
             ->sortBy(fn ($subject) => $subject['ruled'] ? 0 : 1)
             ->values()
             ->all();

@@ -2,7 +2,9 @@
 
 namespace KareliaLabs\FolderPermissions\Tests;
 
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
+use Statamic\Facades\Site;
 use Statamic\Facades\User;
 use Statamic\Facades\UserGroup;
 
@@ -109,6 +111,45 @@ class OverviewTest extends TestCase
 
         $this->assertSame('full', $this->levels($response)['south']);
         $this->assertSame('hidden', $this->levels($response)['north']);
+    }
+
+    #[Test]
+    public function a_role_and_a_group_with_the_same_handle_are_both_listed()
+    {
+        UserGroup::make()->handle('editor')->title('Editor group')->save();
+
+        $this->actingAs($this->super())
+            ->get($this->cp('folder-permissions'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('subjects', fn ($subjects) => collect($subjects)->pluck('value')->intersect(['role:editor', 'group:editor'])->count() === 2));
+    }
+
+    #[Test]
+    public function the_site_placeholder_follows_the_sites_a_role_may_edit()
+    {
+        config(['statamic.system.multisite' => true]);
+        Site::setSites([
+            'en' => ['name' => 'English', 'url' => '/', 'locale' => 'en_US'],
+            'sv' => ['name' => 'Svenska', 'url' => '/sv/', 'locale' => 'sv_SE'],
+        ]);
+
+        Storage::disk('assets')->put('sites/en/e.txt', 'en');
+        Storage::disk('assets')->put('sites/sv/s.txt', 'sv');
+
+        $this->role('translator', array_merge($this->allAssetPermissions(), ['access en site']));
+        $this->rules([
+            ['roles' => ['translator'], 'container' => 'assets', 'folder' => 'sites/{site}', 'access' => 'full'],
+        ]);
+
+        $response = $this->actingAs($this->super())
+            ->getJson($this->check(['subject' => 'role:translator']))
+            ->assertOk();
+
+        $levels = $this->levels($response);
+
+        $this->assertSame('path', $levels['sites']);
+        $this->assertSame('full', $levels['sites/en']);
+        $this->assertSame('hidden', $levels['sites/sv']);
     }
 
     #[Test]

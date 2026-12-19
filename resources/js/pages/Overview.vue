@@ -24,7 +24,7 @@ const levels = {
     full: { label: __('Full access'), color: 'green', text: __('Can see, upload, edit, move and delete files, as far as their Statamic permissions allow.') },
     view: { label: __('View only'), color: 'sky', text: __('Can see and use the files, but not change them.') },
     path: { label: __('Passes through'), color: 'amber', text: __('Shown only as the way to a folder further down. Its own files stay hidden.') },
-    hidden: { label: __('Hidden'), color: 'default', text: __('Not shown anywhere: not in the browser, search, asset fields or the move dialog.') },
+    hidden: { label: __('Hidden'), color: 'default', text: __('Not shown in the asset browser, search, the file picker or the move dialog.') },
 };
 
 const restricted = computed(() => (result.value?.containers ?? []).filter((c) => c.restricted));
@@ -71,7 +71,9 @@ onMounted(() => subject.value && check());
 
         <Description
             class="-mt-4 mb-6"
-            :text="__('Choose a role, a user group or a person to see every asset folder they can reach. Rules only take access away: within their folders, Statamic\'s own permissions still decide what they may do.')"
+            :text="canCheckPeople
+                ? __('Choose a role, a user group or a person to see every asset folder they can reach. Rules only take access away: within their folders, Statamic\'s own permissions still decide what they may do.')
+                : __('Choose a role or a user group to see every asset folder it can reach. Rules only take access away: within their folders, Statamic\'s own permissions still decide what they may do.')"
         />
 
         <Alert v-if="!pro" variant="warning" class="mb-6" :heading="__('Roles need Statamic Pro')">
@@ -135,6 +137,9 @@ onMounted(() => subject.value && check());
                                 <Badge v-if="counts(container)[key]" :color="level.color" size="sm" :text="`${counts(container)[key]} ${level.label.toLowerCase()}`" />
                             </template>
                         </div>
+                    </div>
+                    <div v-if="container.truncated" class="px-4 pb-3 text-sm text-gray-600 dark:text-gray-400">
+                        {{ __('This container has more than :count folders. The first :count are shown, and the counts above cover only those.', { count: '1,000' }) }}
                     </div>
                     <div class="divide-y divide-gray-100 dark:divide-gray-800 border-t border-gray-100 dark:border-gray-800">
                         <div
