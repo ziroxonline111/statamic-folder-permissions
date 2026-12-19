@@ -120,6 +120,7 @@ onMounted(() => subject.value && check());
                 <Field :label="__('Role or user group')" id="karelia-fp-subject">
                     <Select
                         id="karelia-fp-subject"
+                        :aria-label="__('Role or user group')"
                         :model-value="subject"
                         :options="subjects"
                         option-label="label"
