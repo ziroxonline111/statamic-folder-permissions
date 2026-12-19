@@ -1,6 +1,6 @@
 {
     "name": "karelialabs/statamic-folder-permissions",
-    "description": "Folder permissions for Statamic assets. Lock each role to its own asset folders: hidden, view only or full access, everywhere in the Control Panel.",
+    "description": "Folder permissions for Statamic assets. Give each role or user group its own asset folders: hidden, view only or full access, in the asset browser, search, uploads and every file action.",
     "type": "statamic-addon",
     "license": "proprietary",
     "keywords": ["statamic", "statamic-addon", "permissions", "folder permissions", "asset permissions", "roles", "access control", "multisite"],
@@ -41,7 +41,7 @@
     "extra": {
         "statamic": {
             "name": "Karelia Folder Permissions",
-            "description": "Lock each role to its own asset folders: hidden, view only or full access, everywhere in the Control Panel."
+            "description": "Give each role or user group its own asset folders: hidden, view only or full access."
         },
         "laravel": {
             "providers": [

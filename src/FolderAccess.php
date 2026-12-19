@@ -16,11 +16,14 @@ use Statamic\Facades\User;
  *
  * Inside one role or group, the most specific rule wins ("north" full, but
  * "north/archive" view only). Across roles and groups, the most generous wins.
+ *
+ * Rules only ever take access away. What a user may do in a folder they can
+ * reach is still decided by Statamic's own permissions.
  */
 class FolderAccess
 {
     /**
-     * container => grant ("role:editor", "group:north") => folder => level
+     * container => role or group => folder key => level
      *
      * @var array<string, array<string, array<string, int>>>
      */
@@ -40,8 +43,9 @@ class FolderAccess
 
             foreach ($sources as $source) {
                 foreach ($this->expand($rule['folder']) as $folder) {
-                    $current = $this->grants[$rule['container']][$source][$folder] ?? null;
-                    $this->grants[$rule['container']][$source][$folder] = max($current ?? Rules::HIDDEN, $rule['access']);
+                    $key = Rules::key($folder);
+                    $current = $this->grants[$rule['container']][$source][$key] ?? Rules::HIDDEN;
+                    $this->grants[$rule['container']][$source][$key] = max($current, $rule['access']);
                 }
             }
         }
@@ -61,18 +65,18 @@ class FolderAccess
             || $this->user->hasPermission('configure asset containers');
     }
 
-    public function restricts(string $container): bool
+    public function restricts(?string $container): bool
     {
-        return ! $this->exempt() && ! empty($this->grants[$container]);
+        return $container !== null && ! $this->exempt() && ! empty($this->grants[$container]);
     }
 
-    public function level(string $container, ?string $folder): int
+    public function level(?string $container, $folder): int
     {
         if (! $this->restricts($container)) {
             return Rules::FULL;
         }
 
-        $folder = Rules::normalize($folder);
+        $folder = Rules::key($folder);
         $best = Rules::HIDDEN;
 
         foreach ($this->grants[$container] as $folders) {
@@ -102,12 +106,12 @@ class FolderAccess
         return $best;
     }
 
-    public function canSee(string $container, ?string $folder): bool
+    public function canSee(?string $container, $folder): bool
     {
         return $this->level($container, $folder) >= Rules::VIEW;
     }
 
-    public function canChange(string $container, ?string $folder): bool
+    public function canChange(?string $container, $folder): bool
     {
         return $this->level($container, $folder) === Rules::FULL;
     }
@@ -116,13 +120,13 @@ class FolderAccess
      * A folder may be opened if its files may be seen, or if it is on the way
      * to a folder whose files may be seen (it then only shows that way down).
      */
-    public function canOpen(string $container, ?string $folder): bool
+    public function canOpen(?string $container, $folder): bool
     {
         if ($this->canSee($container, $folder)) {
             return true;
         }
 
-        $folder = Rules::normalize($folder);
+        $folder = Rules::key($folder);
 
         foreach ($this->grants[$container] ?? [] as $folders) {
             foreach ($folders as $path => $access) {
@@ -142,7 +146,7 @@ class FolderAccess
      * access to the folder and to the folder it is in, so nobody can rename or
      * delete the folder their own rule is about.
      */
-    public function canChangeFolder(string $container, ?string $folder): bool
+    public function canChangeFolder(?string $container, $folder): bool
     {
         $folder = Rules::normalize($folder);
 
@@ -150,7 +154,7 @@ class FolderAccess
             return ! $this->restricts($container);
         }
 
-        $parent = Rules::normalize(dirname($folder));
+        $parent = str_contains($folder, '/') ? substr($folder, 0, strrpos($folder, '/')) : '';
 
         return $this->canChange($container, $folder) && $this->canChange($container, $parent);
     }
@@ -167,33 +171,15 @@ class FolderAccess
         }
 
         return Rules::cache()->once("visible.{$this->user->id()}.{$container}", function () use ($container) {
-            $folders = collect(AssetContainer::find($container)?->folders() ?? [])
+            return collect(AssetContainer::find($container)?->folders() ?? [])
                 ->map(fn ($folder) => Rules::normalize($folder))
                 ->prepend('')
-                ->unique();
-
-            return $folders
+                ->unique()
                 ->filter(fn ($folder) => $this->canSee($container, $folder))
                 ->map(fn ($folder) => $folder === '' ? '/' : $folder)
                 ->values()
                 ->all();
         });
-    }
-
-    /**
-     * Folders the user may put files into, for the Move dialog.
-     */
-    public function changeableFolders(string $container): array
-    {
-        $folders = collect(AssetContainer::find($container)?->folders() ?? [])
-            ->map(fn ($folder) => Rules::normalize($folder))
-            ->prepend('')
-            ->unique();
-
-        return $folders
-            ->filter(fn ($folder) => $this->canChange($container, $folder))
-            ->values()
-            ->all();
     }
 
     private function covers(string $path, string $folder): bool
@@ -202,7 +188,8 @@ class FolderAccess
     }
 
     /**
-     * "{site}" in a rule's folder stands for each site the user may work in.
+     * "{site}" in a rule's folder stands for each site the user may work in,
+     * by Statamic's own rule for sites.
      *
      * @return string[]
      */
@@ -213,8 +200,8 @@ class FolderAccess
         }
 
         return Site::all()
-            ->filter(fn ($site) => ! Site::multiEnabled() || $this->user->hasPermission("access {$site->handle()} site"))
-            ->map(fn ($site) => Rules::normalize(str_replace('{site}', $site->handle(), $folder)))
+            ->filter(fn ($site) => $this->user->can('view', $site))
+            ->map(fn ($site) => str_replace('{site}', $site->handle(), $folder))
             ->values()
             ->all();
     }

@@ -7,7 +7,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use KareliaLabs\FolderPermissions\FolderAccess;
-use KareliaLabs\FolderPermissions\Rules;
 use Statamic\Assets\AssetUploader;
 use Statamic\Contracts\Assets\AssetFolder;
 use Statamic\Facades\Asset;
@@ -99,14 +98,9 @@ class EnforceFolderAccess
             fn ($asset) => is_array($asset) && $access->canSee($container, $this->folderOf($asset['path'] ?? null))
         ));
 
-        if (isset($data['meta']['total'])) {
-            $hidden = collect(AssetContainer::find($container)?->folders(Rules::normalize($path) ?: '/') ?? [])
-                ->reject(fn ($folder) => $access->canOpen($container, $folder))
-                ->count();
-
-            $data['meta']['total'] = max(0, (int) $data['meta']['total'] - $hidden - (count($assets) - count($data['data'])));
-        }
-
+        // The listing itself is built by Http\Controllers\BrowserController,
+        // which leaves hidden folders out before it splits the pages. This is
+        // a second check on what it sends.
         return $response->setData($data);
     }
 
@@ -273,14 +267,24 @@ class EnforceFolderAccess
         }
 
         if ($action === 'replace_asset') {
+            // Copying the data saves the new file too, so that takes full access.
+            $copies = ! in_array($request->input('values.copy_data', true), [false, 0, '0', 'false', null], true);
+
             foreach ((array) $request->input('values.new_asset', []) as $new) {
                 if (! is_string($new) || $new === '') {
                     continue;
                 }
 
+                $this->denyUnsafe(str_contains($new, '::') ? substr($new, strpos($new, '::') + 2) : $new);
+
                 $replacement = Asset::find(str_contains($new, '::') ? $new : "{$context}::{$new}");
 
-                $this->deny($replacement && ! $access->canSee($replacement->containerHandle(), $replacement->folder()), __('You do not have access to this folder.'));
+                if (! $replacement) {
+                    continue;
+                }
+
+                $this->deny(! $access->canSee($replacement->containerHandle(), $replacement->folder()), __('You do not have access to this folder.'));
+                $this->deny($copies && ! $access->canChange($replacement->containerHandle(), $replacement->folder()), __('You can only look at the files in this folder.'));
             }
         }
 
@@ -327,7 +331,8 @@ class EnforceFolderAccess
     }
 
     /**
-     * "." and ".." would let a path point somewhere other than it says.
+     * ".", ".." and empty segments ("north//archive") would let a path point
+     * somewhere other than it says.
      */
     private function denyUnsafe($path): void
     {
@@ -337,10 +342,16 @@ class EnforceFolderAccess
 
         $this->deny(! is_string($path), __('This folder name is not allowed.'));
 
-        $segments = explode('/', str_replace('\\', '/', urldecode($path)));
+        $path = trim(str_replace('\\', '/', urldecode($path)), '/');
+
+        if ($path === '') {
+            return;
+        }
+
+        $segments = explode('/', $path);
 
         $this->deny(
-            in_array('..', $segments, true) || in_array('.', $segments, true),
+            in_array('..', $segments, true) || in_array('.', $segments, true) || in_array('', $segments, true),
             __('This folder name is not allowed.')
         );
     }

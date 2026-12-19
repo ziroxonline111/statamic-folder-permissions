@@ -55,15 +55,31 @@ class Rules
     }
 
     /**
-     * Folder paths are kept without leading or trailing slashes. The container's
-     * top level is an empty string.
+     * A folder path the way the disk resolves it: no leading, trailing or
+     * repeated slashes and no "." segments. The container's top level is an
+     * empty string. ".." is left in place for the middleware to refuse.
      */
-    public static function normalize(?string $folder): string
+    public static function normalize($folder): string
     {
-        $folder = trim(str_replace('\\', '/', (string) $folder));
-        $folder = trim($folder, '/');
+        $parts = [];
 
-        return $folder === '.' ? '' : $folder;
+        foreach (explode('/', str_replace('\\', '/', trim((string) $folder))) as $part) {
+            if ($part !== '' && $part !== '.') {
+                $parts[] = $part;
+            }
+        }
+
+        return implode('/', $parts);
+    }
+
+    /**
+     * The form rules and paths are compared in. Case is ignored, so a rule for
+     * "north/archive" also covers "North/Archive" on disks that do not tell
+     * them apart.
+     */
+    public static function key($folder): string
+    {
+        return mb_strtolower(static::normalize($folder));
     }
 
     protected static function raw(): array

@@ -4,6 +4,7 @@ namespace KareliaLabs\FolderPermissions;
 
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use KareliaLabs\FolderPermissions\Http\Controllers\BrowserController;
 use KareliaLabs\FolderPermissions\Http\Middleware\EnforceFolderAccess;
 use KareliaLabs\FolderPermissions\Overrides\MoveAsset;
 use KareliaLabs\FolderPermissions\Overrides\MoveAssetFolder;
@@ -24,6 +25,10 @@ class ServiceProvider extends AddonServiceProvider
         $this->registerSettingsBlueprint(fn () => Settings::blueprint());
 
         Gate::before(fn ($user, $ability, $arguments = []) => AccessGate::before($user, $ability, (array) $arguments));
+
+        // Restricted users get an asset browser that leaves hidden folders
+        // out before it splits pages. Everyone else gets Statamic's own.
+        $this->app->bind(\Statamic\Http\Controllers\CP\Assets\BrowserController::class, BrowserController::class);
 
         MoveAsset::register();
         MoveAssetFolder::register();
