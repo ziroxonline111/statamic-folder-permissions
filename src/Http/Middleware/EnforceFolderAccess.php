@@ -303,15 +303,20 @@ class EnforceFolderAccess
 
         // The folders are looked up in the container named in the request's
         // context, so they are checked there and in the route's.
+        $context = $request->input('context.container');
+        $this->deny($context !== null && (! is_string($context) || ! AssetContainer::find($context)), __('You do not have access to this folder.'));
+
         $containers = collect([
             $this->container($request->route('asset_container')),
-            $this->container($request->input('context.container')),
+            $this->container($context),
         ])->filter()->unique();
 
         if ($action === 'download_asset_folder') {
             // A folder is zipped with everything inside it, so every folder
             // inside must be one whose files the person may see.
             foreach ((array) $request->input('selections', []) as $path) {
+                // A folder named like "2024" is sent as a number.
+                $path = is_int($path) ? (string) $path : $path;
                 $this->deny(! is_string($path), __('This folder name is not allowed.'));
                 $this->denyUnsafe($path);
 
@@ -359,6 +364,7 @@ class EnforceFolderAccess
             return;
         }
 
+        $path = is_int($path) ? (string) $path : $path;
         $this->deny(! is_string($path), __('This folder name is not allowed.'));
 
         $path = trim(str_replace('\\', '/', urldecode($path)), '/');

@@ -203,6 +203,11 @@ class FolderAccess
     {
         $object = $container === null ? null : AssetContainer::find($container);
 
+        // Statamic hands a top-level folder with a name like "2024" over as a number.
+        if (is_int($folder)) {
+            $folder = (string) $folder;
+        }
+
         if (! $object || ! is_string($folder)) {
             return null;
         }
@@ -220,6 +225,26 @@ class FolderAccess
                 $folders,
                 fn ($path) => str_starts_with($path, $folder.'/')
             ));
+
+            // Moving and renaming take along the folders Statamic lists below
+            // this one, one level at a time, and that list compares names as
+            // numbers when it can: below "02024" it also finds what is in "2024".
+            if (! $top) {
+                $seen = array_fill_keys($reached, true);
+                $queue = [$folder];
+
+                while ($queue) {
+                    foreach ($object->folders(array_shift($queue), false) as $below) {
+                        $below = (string) $below;
+
+                        if (! isset($seen[$below])) {
+                            $seen[$below] = true;
+                            $reached[] = $below;
+                            $queue[] = $below;
+                        }
+                    }
+                }
+            }
 
             foreach ($object->assetFolder($top ? '/' : $folder)->assets(true) as $asset) {
                 $reached[] = (string) $asset->folder();

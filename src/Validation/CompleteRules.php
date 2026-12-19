@@ -58,6 +58,11 @@ class CompleteRules implements ValidationRule
             if (array_intersect(array_map('trim', explode('/', $folder)), ['.', '..'])) {
                 $fail(__('Rule :number: a folder cannot be called "." or "..".', ['number' => $number]));
             }
+
+            // Statamic would read {{ }} as a template when it loads the settings.
+            if (str_contains($folder, '{{') || str_contains($folder, '}}')) {
+                $fail(__('Rule :number: a folder cannot contain {{ or }}.', ['number' => $number]));
+            }
         }
     }
 

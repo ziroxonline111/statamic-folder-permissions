@@ -183,6 +183,38 @@ class UnreadableRulesTest extends TestCase
     }
 
     #[Test]
+    public function a_misspelled_setting_in_a_rule_closes_every_folder()
+    {
+        foreach ([
+            'fodler: north' => 'Rule 1 has "fodler", which is not a setting of a rule.',
+            'acces: hidden' => 'Rule 1 has "acces", which is not a setting of a rule.',
+            'role: [author]' => 'Rule 1 has "role", which is not a setting of a rule.',
+            'access: false' => 'Rule 1: choose Full access, View only or Hidden.',
+            'access: 1' => 'Rule 1: choose Full access, View only or Hidden.',
+        ] as $line => $message) {
+            $this->writeSettings("rules:\n  -\n    roles: [editor]\n    container: assets\n    {$line}\n");
+            $this->assertSame($message, Rules::problem(), $line);
+            $this->browse($this->author, 'south')->assertForbidden();
+        }
+
+        // A rule for nobody would leave its role unrestricted.
+        $this->writeSettings("rules:\n  -\n    container: assets\n    folder: north\n    access: hidden\n");
+        $this->assertSame('Rule 1 needs at least one role or user group.', Rules::problem());
+    }
+
+    #[Test]
+    public function rules_are_read_as_written_before_statamic_turns_them_into_text()
+    {
+        // A folder such as 2024 without quotes, and braces that Statamic would
+        // otherwise read as a template and replace.
+        $this->writeSettings("rules:\n  -\n    id: a\n    roles: [editor]\n    container: assets\n    folder: 2024\n    access: hidden\n  -\n    roles: [editor]\n    container: assets\n    folder: '{{ x }}'\n");
+
+        $this->assertNull(Rules::problem());
+        $this->assertSame(['2024', '{{ x }}'], array_column(Rules::all(), 'folder'));
+        $this->assertSame([Rules::HIDDEN, Rules::FULL], array_column(Rules::all(), 'access'));
+    }
+
+    #[Test]
     public function the_overview_says_the_rules_cannot_be_read_and_where_they_are()
     {
         $this->leaveAMergeConflict();

@@ -127,6 +127,51 @@ class LetterCaseTest extends TestCase
     }
 
     #[Test]
+    public function a_folder_whose_name_is_the_same_number_cannot_take_a_hidden_folder_along()
+    {
+        // Statamic lists the folders below "02024" by comparing names as
+        // numbers, so moving or renaming it would also move "2024/contracts".
+        Storage::disk('linux')->put('2024/contracts/salary.txt', 'Karelia');
+        Storage::disk('linux')->put('02024/x.txt', 'Karelia');
+        $this->rules([
+            ['roles' => ['editor'], 'container' => 'linux', 'folder' => '', 'access' => 'full'],
+            ['roles' => ['editor'], 'container' => 'linux', 'folder' => '2024/contracts', 'access' => 'hidden'],
+        ]);
+
+        $this->folderAction('rename_asset_folder', '02024', ['name' => 'loot'])->assertForbidden();
+        $this->folderAction('move_asset_folder', '02024', ['folder' => 'west'])->assertForbidden();
+
+        Storage::disk('linux')->assertExists('2024/contracts/salary.txt');
+        Storage::disk('linux')->assertMissing('loot/contracts/salary.txt');
+        Storage::disk('linux')->assertMissing('west/02024/contracts/salary.txt');
+    }
+
+    #[Test]
+    public function a_year_folder_keeps_its_actions_and_can_be_downloaded()
+    {
+        // Statamic hands a top-level folder named "2024" over as a number.
+        Storage::disk('linux')->put('2024/a.txt', 'Karelia');
+        Gate::policy(AssetFolder::class, OpenFolderPolicy::class);
+
+        $folders = $this->actingAs($this->editor)
+            ->getJson($this->cp('assets/browse/folders/linux'))
+            ->assertOk()
+            ->json('meta.folder.folders');
+        $year = collect($folders)->first(fn ($folder) => (string) $folder['path'] === '2024');
+
+        $this->assertNotNull($year);
+        $this->assertContains('delete', collect($year['actions'])->pluck('handle')->all());
+        $this->assertContains('rename_asset_folder', collect($year['actions'])->pluck('handle')->all());
+
+        $this->actingAs($this->editor)->postJson(cp_route('assets.folders.actions.run', 'linux'), [
+            'action' => 'download_asset_folder',
+            'selections' => [2024],
+            'values' => [],
+            'context' => ['container' => 'linux'],
+        ])->assertOk();
+    }
+
+    #[Test]
     public function a_folder_that_reaches_nothing_hidden_can_still_be_changed()
     {
         $this->folderAction('rename_asset_folder', 'west', ['name' => 'east'])->assertSuccessful();

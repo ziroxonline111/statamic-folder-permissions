@@ -8,6 +8,7 @@ use Statamic\Addons\FileSettingsRepository;
 use Statamic\Contracts\Addons\SettingsRepository;
 use Statamic\Facades\Addon;
 use Statamic\Facades\Blink;
+use Statamic\Facades\YAML;
 use Statamic\Yaml\ParseException;
 
 /**
@@ -16,9 +17,10 @@ use Statamic\Yaml\ParseException;
  * Each rule says: these roles and/or user groups get this access to this folder
  * (and everything inside it) in this asset container.
  *
- * The rules are read strictly. When they cannot be read (a settings file that
- * does not parse, is empty or has no list of rules, or a rule that is not in
- * the form the settings page saves), nothing is guessed: problem() says why,
+ * The rules are read strictly, as saved and before Statamic turns any value
+ * into text. When they cannot be read (a settings file that does not parse,
+ * is empty or has no list of rules, or a rule that is not in the form the
+ * settings page saves, such as a misspelled setting), nothing is guessed: problem() says why,
  * and FolderAccess closes every asset container to everyone who is not exempt
  * until the rules are fixed. No file, or an empty list, means no rules.
  */
@@ -37,6 +39,9 @@ class Rules
         'view' => self::VIEW,
         'full' => self::FULL,
     ];
+
+    /** The settings of one rule, as the settings page saves them. */
+    public const RULE_KEYS = ['id', 'roles', 'groups', 'container', 'folder', 'access'];
 
     /**
      * @return array<int, array{roles: string[], groups: string[], container: string, folder: string, access: int}>
@@ -120,18 +125,8 @@ class Rules
     protected static function load(): array
     {
         return static::cache()->once('rules', function () {
-            // Saving the settings first empties the file, then writes it. A
-            // request that reads it in between must not find "no rules".
-            $file = static::settingsFile();
-
-            if ($file !== null && File::exists($file) && trim((string) File::get($file)) === '') {
-                return static::unreadableBecause(__('The rules file is empty.'));
-            }
-
             try {
-                $settings = Addon::get(static::PACKAGE)?->settings();
-                $saved = $settings?->raw() ?? [];
-                $rules = $settings?->get('rules');
+                $saved = static::saved();
             } catch (\Throwable $e) {
                 $problem = static::describe($e);
                 static::report($e, $problem);
@@ -139,9 +134,20 @@ class Rules
                 return ['rules' => [], 'problem' => $problem];
             }
 
+            // Saving the settings first empties the file, then writes it. A
+            // request that reads it in between must not find "no rules".
+            if ($saved === false) {
+                return static::unreadableBecause(__('The rules file is empty.'));
+            }
+
             // No file, or what the settings page saves once every rule is removed.
             if ($saved === []) {
                 return ['rules' => [], 'problem' => null];
+            }
+
+            // A file with nothing but comments in it.
+            if (! is_array($saved)) {
+                return static::unreadableBecause(__('The rules file could not be read.'));
             }
 
             if (array_is_list($saved)) {
@@ -154,8 +160,8 @@ class Rules
                 }
             }
 
-            // Statamic hands every value over as text, so "rules:" with nothing
-            // after it arrives as an empty text, not as an empty list.
+            $rules = $saved['rules'];
+
             if (! is_array($rules) || ! array_is_list($rules)) {
                 return static::unreadableBecause(__('The rules are not a list. To have no rules, delete the file or write rules: []'));
             }
@@ -163,7 +169,7 @@ class Rules
             $clean = [];
 
             foreach ($rules as $i => $rule) {
-                if ($fault = static::fault($rule, $i + 1)) {
+                if ($fault = static::fault($rule, $i + 1) ?? static::unknownSetting($rule, $i + 1)) {
                     return static::unreadableBecause($fault);
                 }
 
@@ -190,7 +196,8 @@ class Rules
             return __('Rule :number has no asset container.', ['number' => $number]);
         }
 
-        if (! is_string($rule['folder'] ?? '')) {
+        // A folder such as 2024 written without quotes is read as a number.
+        if (! is_string($rule['folder'] ?? '') && ! is_int($rule['folder'])) {
             return __('Rule :number has a folder that is not text.', ['number' => $number]);
         }
 
@@ -198,7 +205,58 @@ class Rules
             return __('Rule :number lists its roles or user groups in a way that cannot be read.', ['number' => $number]);
         }
 
+        if (! static::handles($rule['roles'] ?? []) && ! static::handles($rule['groups'] ?? [])) {
+            return __('Rule :number needs at least one role or user group.', ['number' => $number]);
+        }
+
+        $access = $rule['access'] ?? null;
+
+        if ($access !== null && ! is_string($access)) {
+            return __('Rule :number: choose Full access, View only or Hidden.', ['number' => $number]);
+        }
+
         return null;
+    }
+
+    /**
+     * A setting in a rule that the settings page never saves, such as a
+     * misspelled "folder", which would otherwise make the rule apply to the
+     * whole container. Only checked in the saved rules: the settings page
+     * sends its own.
+     */
+    private static function unknownSetting(array $rule, int $number): ?string
+    {
+        foreach (array_keys($rule) as $key) {
+            if (! in_array($key, static::RULE_KEYS, true)) {
+                return __('Rule :number has ":key", which is not a setting of a rule.', ['number' => $number, 'key' => $key]);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The saved settings as parsed, before Statamic resolves Antlers in them
+     * and turns every value into text. A file is read once and parsed from
+     * what was read, so a save at the same moment cannot make it look empty.
+     *
+     * @return array|false|null false for an empty file, null for one that holds no settings
+     */
+    private static function saved()
+    {
+        $file = static::settingsFile();
+
+        if ($file === null) {
+            return Addon::get(static::PACKAGE)?->settings()?->raw() ?? [];
+        }
+
+        if (! File::exists($file)) {
+            return [];
+        }
+
+        $content = (string) File::get($file);
+
+        return trim($content) === '' ? false : YAML::parse($content);
     }
 
     /**
@@ -307,7 +365,7 @@ class Rules
      */
     private static function handles($value): array
     {
-        return array_values(array_filter((array) $value, fn ($handle) => trim($handle) !== ''));
+        return array_values(array_filter((array) $value, fn ($handle) => is_string($handle) && trim($handle) !== ''));
     }
 
     private static function isListOfHandles($value): bool

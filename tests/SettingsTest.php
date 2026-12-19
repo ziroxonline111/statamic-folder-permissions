@@ -74,6 +74,8 @@ class SettingsTest extends TestCase
             [['roles' => [['editor']], 'folder' => 'north'], 'Rule 1 lists its roles or user groups in a way that cannot be read.'],
             [['roles' => ['editor'], 'container' => ['assets', 'other']], 'Rule 1 has no asset container.'],
             [['roles' => ['editor'], 'access' => 'everything'], 'Rule 1: choose Full access, View only or Hidden.'],
+            [['roles' => ['editor'], 'folder' => 'reports {{ year }}'], 'Rule 1: a folder cannot contain {{ or }}.'],
+            [['roles' => ['editor'], 'folder' => '{{ x'], 'Rule 1: a folder cannot contain {{ or }}.'],
         ] as [$rule, $message]) {
             $this->save([$rule])
                 ->assertUnprocessable()

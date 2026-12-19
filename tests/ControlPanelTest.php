@@ -350,6 +350,15 @@ class ControlPanelTest extends TestCase
             ])
             ->assertForbidden();
 
+        $this->actingAs($this->editor)
+            ->postJson(cp_route('assets.folders.actions.run', 'assets'), [
+                'action' => 'move_asset_folder',
+                'selections' => ['north/sub'],
+                'values' => ['folder' => 'north'],
+                'context' => ['container' => 'nowhere'],
+            ])
+            ->assertForbidden();
+
         Storage::disk('assets')->assertExists('north/sub/x.txt');
     }
 

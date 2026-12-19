@@ -39,18 +39,17 @@ class RulesTest extends TestCase
     }
 
     #[Test]
-    public function a_rule_that_names_nobody_is_ignored()
+    public function a_rule_that_names_nobody_closes_every_folder()
     {
-        // The settings page refuses to save one, but a file edited by hand may have it.
+        // The settings page refuses to save one, but a file edited by hand may
+        // have it, for example after a role was misspelled.
         $this->rules([
             ['roles' => ['editor'], 'groups' => [], 'container' => 'assets', 'folder' => 'north', 'access' => 'full'],
             ['roles' => [], 'groups' => [], 'container' => 'assets', 'folder' => 'south', 'access' => 'full'],
         ]);
 
-        $this->assertFalse(Rules::unreadable());
-        $this->assertSame([
-            ['roles' => ['editor'], 'groups' => [], 'container' => 'assets', 'folder' => 'north', 'access' => Rules::FULL],
-        ], Rules::all());
+        $this->assertTrue(Rules::unreadable());
+        $this->assertSame('Rule 2 needs at least one role or user group.', Rules::problem());
     }
 
     #[Test]
@@ -165,7 +164,6 @@ class RulesTest extends TestCase
         $this->rules([
             ['roles' => ['editor'], 'container' => 'assets', 'folder' => '', 'access' => 'full'],
             ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'south', 'access' => 'hiden'],
-            ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'north/archive', 'access' => 7],
             ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'shared', 'access' => ' View '],
             ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'north/sub', 'access' => null],
         ]);
@@ -175,7 +173,6 @@ class RulesTest extends TestCase
 
         $this->assertFalse(Rules::unreadable());
         $this->assertSame(Rules::HIDDEN, $access->level('assets', 'south'));
-        $this->assertSame(Rules::HIDDEN, $access->level('assets', 'north/archive'));
         $this->assertSame(Rules::VIEW, $access->level('assets', 'shared'));
         $this->assertSame(Rules::FULL, $access->level('assets', 'north/sub'), 'No access value is the settings page\'s default, Full access.');
         $this->assertSame(Rules::FULL, $access->level('assets', 'north'));

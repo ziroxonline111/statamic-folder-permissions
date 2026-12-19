@@ -12,5 +12,5 @@ First release.
 - *Tools → Folder Permissions* shows a role, a user group or one person every folder and what they may do there.
 - Rules are set up in the Control Panel and saved with Statamic's addon settings.
 - Super admins and people who may configure asset containers are never restricted.
-- If the rules cannot be read, also when the file is empty or its list of rules is missing, every asset folder is closed to everyone else until they are fixed. *Tools → Folder Permissions* says what to fix, and the site's log gets the error at most once every ten minutes.
-- The settings page refuses a rule it could not read back, a rule without a role or user group, an unknown access level, and folders called `.` or `..`.
+- If the rules cannot be read, also when the file is empty, its list of rules is missing or a rule has a misspelled setting, every asset folder is closed to everyone else until they are fixed. *Tools → Folder Permissions* says what to fix, and the site's log gets the error at most once every ten minutes.
+- The settings page refuses a rule it could not read back, a rule without a role or user group, an unknown access level, folders called `.` or `..`, and `{{` or `}}` in a folder.
