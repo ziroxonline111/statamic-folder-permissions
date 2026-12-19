@@ -15,7 +15,7 @@ class Settings
                     'sections' => [
                         [
                             'display' => __('Folder rules'),
-                            'instructions' => __('A role or user group with a rule for a container only sees the folders its rules allow there. The most specific rule wins, and with several roles the most generous one. Super admins and people who may configure asset containers always see everything. Check the result under Tools → Folder Permissions.'),
+                            'instructions' => __('A role or user group with a rule for a container only sees the folders its rules allow there. The most specific rule wins, and with several roles the most generous one. Write folders like `regions/north`, leave Folder empty for the whole container, and use `{site}` for each site the person has access to, as in `sites/{site}`. Super admins and people who may configure asset containers always see everything. Check the result under Tools → Folder Permissions.'),
                             'fields' => [
                                 [
                                     'handle' => 'rules',
@@ -24,7 +24,7 @@ class Settings
                                         'display' => __('Rules'),
                                         'hide_display' => true,
                                         'full_width_setting' => true,
-                                        'mode' => 'stacked',
+                                        'mode' => 'table',
                                         'add_row' => __('Add rule'),
                                         'reorderable' => true,
                                         'fullscreen' => false,
@@ -35,7 +35,7 @@ class Settings
                                                     'type' => 'user_roles',
                                                     'display' => __('Roles'),
                                                     'mode' => 'select',
-                                                    'width' => 50,
+                                                    'width' => 25,
                                                 ],
                                             ],
                                             [
@@ -44,7 +44,7 @@ class Settings
                                                     'type' => 'user_groups',
                                                     'display' => __('User groups'),
                                                     'mode' => 'select',
-                                                    'width' => 50,
+                                                    'width' => 20,
                                                 ],
                                             ],
                                             [
@@ -55,7 +55,7 @@ class Settings
                                                     'mode' => 'select',
                                                     'max_items' => 1,
                                                     'validate' => 'required',
-                                                    'width' => 25,
+                                                    'width' => 15,
                                                 ],
                                             ],
                                             [
@@ -64,9 +64,7 @@ class Settings
                                                     'type' => 'text',
                                                     'display' => __('Folder'),
                                                     'placeholder' => __('Whole container'),
-                                                    'instructions' => __('Like `regions/north`. `{site}` stands for each site the person may edit, as in `sites/{site}`.'),
-                                                    'instructions_position' => 'below',
-                                                    'width' => 50,
+                                                    'width' => 25,
                                                 ],
                                             ],
                                             [
@@ -80,7 +78,7 @@ class Settings
                                                         'hidden' => __('Hidden'),
                                                     ],
                                                     'default' => 'full',
-                                                    'width' => 25,
+                                                    'width' => 15,
                                                 ],
                                             ],
                                         ],

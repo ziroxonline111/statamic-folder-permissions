@@ -81,6 +81,20 @@ class OverviewTest extends TestCase
     }
 
     #[Test]
+    public function the_edit_rules_button_only_shows_for_people_who_may_change_the_rules()
+    {
+        $this->actingAs($this->user('manager@example.com', ['manager']))
+            ->get($this->cp('folder-permissions'))
+            ->assertInertia(fn ($page) => $page->where('settingsUrl', null));
+
+        $this->role('rules', ['configure asset containers', 'edit karelialabs/statamic-folder-permissions settings']);
+
+        $this->actingAs($this->user('rules@example.com', ['rules']))
+            ->get($this->cp('folder-permissions'))
+            ->assertInertia(fn ($page) => $page->where('settingsUrl', fn ($url) => str_ends_with($url, '/addons/statamic-folder-permissions/settings')));
+    }
+
+    #[Test]
     public function a_role_shows_every_folder_with_what_it_may_do_there()
     {
         $response = $this->actingAs($this->super())

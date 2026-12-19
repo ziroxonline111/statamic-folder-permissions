@@ -72,8 +72,8 @@ onMounted(() => subject.value && check());
         <Description
             class="-mt-4 mb-6"
             :text="canCheckPeople
-                ? __('Choose a role, a user group or a person to see every asset folder they can reach. Rules only take access away: within their folders, Statamic\'s own permissions still decide what they may do.')
-                : __('Choose a role or a user group to see every asset folder it can reach. Rules only take access away: within their folders, Statamic\'s own permissions still decide what they may do.')"
+                ? __('See every asset folder a role, a user group or a person can reach. Rules only take access away: Statamic\'s own permissions still apply inside their folders.')
+                : __('See every asset folder a role or a user group can reach. Rules only take access away: Statamic\'s own permissions still apply inside their folders.')"
         />
 
         <Alert

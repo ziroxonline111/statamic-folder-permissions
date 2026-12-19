@@ -30,11 +30,12 @@ class OverviewController extends CpController
         $this->authorizeManager();
 
         $rules = Rules::all();
+        $addon = Addon::get(Rules::PACKAGE);
 
         return Inertia::render('statamic-folder-permissions::Overview', [
             'subjects' => $this->subjects($rules),
             'checkUrl' => cp_route('karelia-folder-permissions.check'),
-            'settingsUrl' => Addon::get(Rules::PACKAGE)?->settingsUrl(),
+            'settingsUrl' => $addon && User::current()->can('editSettings', $addon) ? $addon->settingsUrl() : null,
             'ruleCount' => count($rules),
             'canCheckPeople' => $this->canViewUsers(),
             'pro' => (bool) config('statamic.editions.pro'),
