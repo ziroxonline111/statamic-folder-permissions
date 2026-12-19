@@ -32,9 +32,18 @@ class OverviewTest extends TestCase
         ]);
     }
 
-    private function check(array $query)
+    private function checkUrl(): string
     {
-        return $this->cp('folder-permissions/check').'?'.http_build_query($query);
+        return $this->cp('folder-permissions/check');
+    }
+
+    #[Test]
+    public function the_check_takes_the_email_address_in_the_body_so_it_stays_out_of_server_logs()
+    {
+        $response = $this->actingAs($this->super())
+            ->getJson($this->checkUrl().'?'.http_build_query(['email' => 'editor@example.com']));
+
+        $this->assertContains($response->status(), [404, 405]);
     }
 
     private function levels($response): array
@@ -71,13 +80,13 @@ class OverviewTest extends TestCase
     {
         $editor = $this->user('editor@example.com', ['editor']);
 
-        $this->actingAs($editor)->getJson($this->check(['subject' => 'role:editor']))->assertForbidden();
+        $this->actingAs($editor)->postJson($this->checkUrl(), ['subject' => 'role:editor'])->assertForbidden();
         $this->actingAs($editor)->get($this->cp('folder-permissions'))->assertRedirect();
 
         $manager = $this->user('manager@example.com', ['manager']);
 
         $this->actingAs($manager)->get($this->cp('folder-permissions'))->assertOk();
-        $this->actingAs($manager)->getJson($this->check(['subject' => 'role:editor']))->assertOk();
+        $this->actingAs($manager)->postJson($this->checkUrl(), ['subject' => 'role:editor'])->assertOk();
     }
 
     #[Test]
@@ -98,7 +107,7 @@ class OverviewTest extends TestCase
     public function a_role_shows_every_folder_with_what_it_may_do_there()
     {
         $response = $this->actingAs($this->super())
-            ->getJson($this->check(['subject' => 'role:editor']))
+            ->postJson($this->checkUrl(), ['subject' => 'role:editor'])
             ->assertOk()
             ->assertJsonPath('exempt', false)
             ->assertJsonPath('containers.0.restricted', true);
@@ -120,7 +129,7 @@ class OverviewTest extends TestCase
     public function a_group_shows_its_own_folders()
     {
         $response = $this->actingAs($this->super())
-            ->getJson($this->check(['subject' => 'group:south-team']))
+            ->postJson($this->checkUrl(), ['subject' => 'group:south-team'])
             ->assertOk();
 
         $this->assertSame('full', $this->levels($response)['south']);
@@ -156,7 +165,7 @@ class OverviewTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->super())
-            ->getJson($this->check(['subject' => 'role:translator']))
+            ->postJson($this->checkUrl(), ['subject' => 'role:translator'])
             ->assertOk();
 
         $levels = $this->levels($response);
@@ -172,7 +181,7 @@ class OverviewTest extends TestCase
         $this->user('both@example.com', ['editor'], ['south-team']);
 
         $response = $this->actingAs($this->super())
-            ->getJson($this->check(['email' => 'both@example.com']))
+            ->postJson($this->checkUrl(), ['email' => 'both@example.com'])
             ->assertOk();
 
         $levels = $this->levels($response);
@@ -189,13 +198,13 @@ class OverviewTest extends TestCase
         $super = $this->super();
 
         $this->actingAs($super)
-            ->getJson($this->check(['email' => 'super@example.com']))
+            ->postJson($this->checkUrl(), ['email' => 'super@example.com'])
             ->assertOk()
             ->assertJsonPath('exempt', true)
             ->assertJsonPath('super', true);
 
         $this->actingAs($super)
-            ->getJson($this->check(['subject' => 'role:manager']))
+            ->postJson($this->checkUrl(), ['subject' => 'role:manager'])
             ->assertOk()
             ->assertJsonPath('exempt', true)
             ->assertJsonPath('super', false);
@@ -207,11 +216,11 @@ class OverviewTest extends TestCase
         $this->user('editor@example.com', ['editor']);
 
         $this->actingAs($this->user('manager@example.com', ['manager']))
-            ->getJson($this->check(['email' => 'editor@example.com']))
+            ->postJson($this->checkUrl(), ['email' => 'editor@example.com'])
             ->assertForbidden();
 
         $this->actingAs($this->user('people@example.com', ['people']))
-            ->getJson($this->check(['email' => 'editor@example.com']))
+            ->postJson($this->checkUrl(), ['email' => 'editor@example.com'])
             ->assertOk()
             ->assertJsonPath('containers.0.restricted', true);
     }
@@ -222,12 +231,12 @@ class OverviewTest extends TestCase
         $super = $this->super();
 
         $this->actingAs($super)
-            ->getJson($this->check(['email' => 'nobody@example.com']))
+            ->postJson($this->checkUrl(), ['email' => 'nobody@example.com'])
             ->assertStatus(422)
             ->assertJsonPath('message', 'Nobody with that email address was found.');
 
         $this->actingAs($super)
-            ->getJson($this->check(['subject' => 'role:nope']))
+            ->postJson($this->checkUrl(), ['subject' => 'role:nope'])
             ->assertStatus(422)
             ->assertJsonPath('message', 'Choose a role or a user group.');
     }
@@ -238,8 +247,8 @@ class OverviewTest extends TestCase
         $super = $this->super();
         $before = User::all()->count();
 
-        $this->actingAs($super)->getJson($this->check(['subject' => 'role:editor']))->assertOk();
-        $this->actingAs($super)->getJson($this->check(['subject' => 'group:south-team']))->assertOk();
+        $this->actingAs($super)->postJson($this->checkUrl(), ['subject' => 'role:editor'])->assertOk();
+        $this->actingAs($super)->postJson($this->checkUrl(), ['subject' => 'group:south-team'])->assertOk();
 
         $this->assertSame($before, User::all()->count());
     }
@@ -248,7 +257,7 @@ class OverviewTest extends TestCase
     public function the_overview_matches_what_the_asset_browser_lets_an_editor_open()
     {
         $levels = $this->levels(
-            $this->actingAs($this->super())->getJson($this->check(['subject' => 'role:editor']))
+            $this->actingAs($this->super())->postJson($this->checkUrl(), ['subject' => 'role:editor'])
         );
 
         $editor = $this->user('editor@example.com', ['editor']);

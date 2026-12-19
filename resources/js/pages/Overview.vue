@@ -38,10 +38,10 @@ async function check(byEmail = false) {
     loading.value = true;
     error.value = null;
 
-    const params = byEmail ? { email: email.value } : { subject: subject.value };
+    const payload = byEmail ? { email: email.value } : { subject: subject.value };
 
     try {
-        const response = await http().get(props.checkUrl, { params });
+        const response = await http().post(props.checkUrl, payload);
         result.value = response.data;
         checkedLabel.value = byEmail ? email.value : props.subjects.find((s) => s.value === subject.value)?.label ?? '';
     } catch (e) {

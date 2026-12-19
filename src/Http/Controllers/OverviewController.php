@@ -46,7 +46,7 @@ class OverviewController extends CpController
     {
         $this->authorizeManager();
 
-        $email = trim((string) $request->query('email'));
+        $email = trim((string) $request->input('email'));
 
         if ($email !== '') {
             if (! $this->canViewUsers()) {
@@ -56,7 +56,7 @@ class OverviewController extends CpController
             $subject = User::findByEmail($email);
             $missing = __('Nobody with that email address was found.');
         } else {
-            $subject = $this->standIn((string) $request->query('subject'));
+            $subject = $this->standIn((string) $request->input('subject'));
             $missing = __('Choose a role or a user group.');
         }
 
