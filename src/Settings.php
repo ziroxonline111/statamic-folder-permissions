@@ -27,8 +27,15 @@ class Settings
         return version_compare(ltrim($version, 'v'), '6.39.0', '>=') ? 'table' : 'stacked';
     }
 
-    public static function blueprint(): array
+    public static function blueprint(?string $mode = null): array
     {
+        $mode ??= self::gridMode();
+
+        // Cards only size fields at 25, 33, 50, 66, 75 or 100: there the fields sit in two
+        // rows, who and then where and how. Table columns add up to 100 and avoid those
+        // widths, so when a narrow screen turns the table into cards, each field is full width.
+        $width = fn (int $column, int $card) => $mode === 'table' ? $column : $card;
+
         return [
             'tabs' => [
                 'main' => [
@@ -44,7 +51,9 @@ class Settings
                                         'display' => __('Rules'),
                                         'hide_display' => true,
                                         'full_width_setting' => true,
-                                        'mode' => self::gridMode(),
+                                        'mode' => $mode,
+                                        // Narrower than this, five columns get cramped: show cards instead.
+                                        'stack_at' => 640,
                                         'add_row' => __('Add rule'),
                                         'reorderable' => true,
                                         'fullscreen' => false,
@@ -55,7 +64,7 @@ class Settings
                                                     'type' => 'user_roles',
                                                     'display' => __('Roles'),
                                                     'mode' => 'select',
-                                                    'width' => 25,
+                                                    'width' => $width(22, 50),
                                                 ],
                                             ],
                                             [
@@ -64,7 +73,7 @@ class Settings
                                                     'type' => 'user_groups',
                                                     'display' => __('User groups'),
                                                     'mode' => 'select',
-                                                    'width' => 20,
+                                                    'width' => $width(18, 50),
                                                 ],
                                             ],
                                             [
@@ -75,7 +84,7 @@ class Settings
                                                     'mode' => 'select',
                                                     'max_items' => 1,
                                                     'validate' => 'required',
-                                                    'width' => 15,
+                                                    'width' => $width(20, 33),
                                                 ],
                                             ],
                                             [
@@ -84,7 +93,7 @@ class Settings
                                                     'type' => 'text',
                                                     'display' => __('Folder'),
                                                     'placeholder' => __('Whole container'),
-                                                    'width' => 25,
+                                                    'width' => $width(24, 33),
                                                 ],
                                             ],
                                             [
@@ -98,7 +107,7 @@ class Settings
                                                         'hidden' => __('Hidden'),
                                                     ],
                                                     'default' => 'full',
-                                                    'width' => 15,
+                                                    'width' => $width(16, 33),
                                                 ],
                                             ],
                                         ],
