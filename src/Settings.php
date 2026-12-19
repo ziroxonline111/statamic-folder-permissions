@@ -15,13 +15,15 @@ class Settings
                     'sections' => [
                         [
                             'display' => __('Folder rules'),
-                            'instructions' => __('A role or user group with a rule for a container only sees the folders its rules allow there. Super admins and users who may configure asset containers always see everything.'),
+                            'instructions' => __('A role or user group with a rule for a container only sees the folders its rules allow there. The most specific rule wins, and with several roles the most generous one. Super admins and people who may configure asset containers always see everything. Check the result under Tools → Folder Permissions.'),
                             'fields' => [
                                 [
                                     'handle' => 'rules',
                                     'field' => [
                                         'type' => 'grid',
                                         'display' => __('Rules'),
+                                        'hide_display' => true,
+                                        'full_width_setting' => true,
                                         'mode' => 'stacked',
                                         'add_row' => __('Add rule'),
                                         'reorderable' => true,
@@ -53,7 +55,7 @@ class Settings
                                                     'mode' => 'select',
                                                     'max_items' => 1,
                                                     'validate' => 'required',
-                                                    'width' => 33,
+                                                    'width' => 25,
                                                 ],
                                             ],
                                             [
@@ -61,22 +63,24 @@ class Settings
                                                 'field' => [
                                                     'type' => 'text',
                                                     'display' => __('Folder'),
-                                                    'instructions' => __('For example `regions/north`. Leave empty for the whole container. Use `{site}` for one folder per site, such as `sites/{site}`.'),
-                                                    'width' => 33,
+                                                    'placeholder' => __('Whole container'),
+                                                    'instructions' => __('Like `regions/north`. `{site}` stands for each site the person may edit, as in `sites/{site}`.'),
+                                                    'instructions_position' => 'below',
+                                                    'width' => 50,
                                                 ],
                                             ],
                                             [
                                                 'handle' => 'access',
                                                 'field' => [
-                                                    'type' => 'button_group',
+                                                    'type' => 'select',
                                                     'display' => __('Access'),
                                                     'options' => [
-                                                        'full' => __('Full'),
+                                                        'full' => __('Full access'),
                                                         'view' => __('View only'),
                                                         'hidden' => __('Hidden'),
                                                     ],
                                                     'default' => 'full',
-                                                    'width' => 33,
+                                                    'width' => 25,
                                                 ],
                                             ],
                                         ],

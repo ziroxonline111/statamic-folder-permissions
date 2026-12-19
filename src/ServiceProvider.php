@@ -8,12 +8,25 @@ use KareliaLabs\FolderPermissions\Http\Controllers\BrowserController;
 use KareliaLabs\FolderPermissions\Http\Middleware\EnforceFolderAccess;
 use KareliaLabs\FolderPermissions\Overrides\MoveAsset;
 use KareliaLabs\FolderPermissions\Overrides\MoveAssetFolder;
+use Statamic\Facades\CP\Nav;
 use Statamic\Facades\User;
 use Statamic\Hooks\CP\AssetsIndexQuery;
 use Statamic\Providers\AddonServiceProvider;
 
 class ServiceProvider extends AddonServiceProvider
 {
+    protected $vite = [
+        'input' => [
+            'resources/js/addon.js',
+            'resources/css/addon.css',
+        ],
+        'publicDirectory' => 'resources/dist',
+    ];
+
+    protected $routes = [
+        'cp' => __DIR__.'/../routes/cp.php',
+    ];
+
     protected $middlewareGroups = [
         'statamic.cp.authenticated' => [
             EnforceFolderAccess::class,
@@ -43,6 +56,13 @@ class ServiceProvider extends AddonServiceProvider
             }
 
             return $next($payload);
+        });
+
+        Nav::extend(function ($nav) {
+            $nav->tools(__('Folder Permissions'))
+                ->route('karelia-folder-permissions.index')
+                ->icon('folder-lock')
+                ->can('configure asset containers');
         });
 
         Event::listen([

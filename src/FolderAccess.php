@@ -29,6 +29,9 @@ class FolderAccess
      */
     private array $grants = [];
 
+    /** The rules that apply to this user, for the overview page. */
+    private array $matched = [];
+
     private function __construct(private ?UserContract $user)
     {
         if ($this->exempt()) {
@@ -40,6 +43,10 @@ class FolderAccess
                 array_map(fn ($role) => "role:{$role}", array_filter($rule['roles'], fn ($role) => $this->user->hasRole($role))),
                 array_map(fn ($group) => "group:{$group}", array_filter($rule['groups'], fn ($group) => $this->user->isInGroup($group))),
             );
+
+            if ($sources) {
+                $this->matched[] = $rule + ['through' => $sources];
+            }
 
             foreach ($sources as $source) {
                 foreach ($this->expand($rule['folder']) as $folder) {
@@ -56,6 +63,15 @@ class FolderAccess
         $user = $user ? User::fromUser($user) : User::current();
 
         return Rules::cache()->once('access.'.($user?->id() ?? 'guest'), fn () => new self($user));
+    }
+
+    /**
+     * Access for someone other than the signed-in user, for the overview
+     * page. Worked out fresh every time.
+     */
+    public static function preview(UserContract $user): self
+    {
+        return new self($user);
     }
 
     public function exempt(): bool
@@ -180,6 +196,63 @@ class FolderAccess
                 ->values()
                 ->all();
         });
+    }
+
+    /**
+     * @return array<int, array{roles: string[], groups: string[], container: string, folder: string, access: int, through: string[]}>
+     */
+    public function matchedRules(): array
+    {
+        return $this->matched;
+    }
+
+    /**
+     * Every folder in a container with what this user may do there: "full",
+     * "view", "path" (listed only as the way to a folder they may see) or
+     * "hidden". Parents come before their children.
+     *
+     * @return array<int, array{path: string, name: string, depth: int, access: string}>
+     */
+    public function overview(string $container, int $limit = 1000): array
+    {
+        $folders = collect(AssetContainer::find($container)?->folders() ?? [])
+            ->map(fn ($folder) => Rules::normalize($folder))
+            ->filter()
+            ->unique()
+            ->sort(function ($a, $b) {
+                $a = explode('/', $a);
+                $b = explode('/', $b);
+
+                foreach ($a as $i => $part) {
+                    if (! isset($b[$i])) {
+                        return 1;
+                    }
+
+                    if ($order = strnatcasecmp($part, $b[$i])) {
+                        return $order;
+                    }
+                }
+
+                return count($a) <=> count($b);
+            })
+            ->prepend('')
+            ->take($limit);
+
+        return $folders->map(function ($folder) use ($container) {
+            $level = $this->level($container, $folder);
+
+            return [
+                'path' => $folder,
+                'name' => $folder === '' ? '' : basename($folder),
+                'depth' => $folder === '' ? 0 : substr_count($folder, '/') + 1,
+                'access' => match (true) {
+                    $level === Rules::FULL => 'full',
+                    $level === Rules::VIEW => 'view',
+                    $this->canOpen($container, $folder) => 'path',
+                    default => 'hidden',
+                },
+            ];
+        })->values()->all();
     }
 
     private function covers(string $path, string $folder): bool

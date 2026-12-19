@@ -1,0 +1,209 @@
+<?php
+
+namespace KareliaLabs\FolderPermissions\Tests;
+
+use PHPUnit\Framework\Attributes\Test;
+use Statamic\Facades\User;
+use Statamic\Facades\UserGroup;
+
+/**
+ * Tools > Folder Permissions: the page that shows a role, user group or
+ * person every folder they can reach.
+ */
+class OverviewTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->role('editor', $this->allAssetPermissions());
+        $this->role('manager', ['configure asset containers']);
+        $this->role('people', ['configure asset containers', 'view users']);
+
+        UserGroup::make()->handle('south-team')->title('South team')->save();
+
+        $this->rules([
+            ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'north', 'access' => 'full'],
+            ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'north/archive', 'access' => 'view'],
+            ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'shared', 'access' => 'view'],
+            ['groups' => ['south-team'], 'container' => 'assets', 'folder' => 'south', 'access' => 'full'],
+        ]);
+    }
+
+    private function check(array $query)
+    {
+        return $this->cp('folder-permissions/check').'?'.http_build_query($query);
+    }
+
+    private function levels($response): array
+    {
+        return collect($response->json('containers.0.folders'))->pluck('access', 'path')->all();
+    }
+
+    #[Test]
+    public function guests_are_sent_to_the_login()
+    {
+        $this->get($this->cp('folder-permissions'))->assertRedirect();
+    }
+
+    #[Test]
+    public function the_page_renders_with_the_roles_and_groups_that_have_rules_first()
+    {
+        $this->role('author', ['access cp']);
+
+        $this->actingAs($this->super())
+            ->get($this->cp('folder-permissions'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('statamic-folder-permissions::Overview')
+                ->where('ruleCount', 4)
+                ->where('canCheckPeople', true)
+                ->where('subjects.0.ruled', true)
+                ->where('subjects.1.ruled', true)
+                ->where('subjects', fn ($subjects) => collect($subjects)->where('ruled', true)->pluck('value')->sort()->values()->all() === ['group:south-team', 'role:editor'])
+            );
+    }
+
+    #[Test]
+    public function only_people_who_manage_asset_containers_can_open_it()
+    {
+        $editor = $this->user('editor@example.com', ['editor']);
+
+        $this->actingAs($editor)->getJson($this->check(['subject' => 'role:editor']))->assertForbidden();
+        $this->actingAs($editor)->get($this->cp('folder-permissions'))->assertRedirect();
+
+        $manager = $this->user('manager@example.com', ['manager']);
+
+        $this->actingAs($manager)->get($this->cp('folder-permissions'))->assertOk();
+        $this->actingAs($manager)->getJson($this->check(['subject' => 'role:editor']))->assertOk();
+    }
+
+    #[Test]
+    public function a_role_shows_every_folder_with_what_it_may_do_there()
+    {
+        $response = $this->actingAs($this->super())
+            ->getJson($this->check(['subject' => 'role:editor']))
+            ->assertOk()
+            ->assertJsonPath('exempt', false)
+            ->assertJsonPath('containers.0.restricted', true);
+
+        $this->assertSame([
+            '' => 'path',
+            'north' => 'full',
+            'north/archive' => 'view',
+            'north/sub' => 'full',
+            'shared' => 'view',
+            'south' => 'hidden',
+        ], $this->levels($response));
+
+        $this->assertCount(3, $response->json('rules'));
+        $this->assertSame(['Role: Editor'], $response->json('rules.0.through'));
+    }
+
+    #[Test]
+    public function a_group_shows_its_own_folders()
+    {
+        $response = $this->actingAs($this->super())
+            ->getJson($this->check(['subject' => 'group:south-team']))
+            ->assertOk();
+
+        $this->assertSame('full', $this->levels($response)['south']);
+        $this->assertSame('hidden', $this->levels($response)['north']);
+    }
+
+    #[Test]
+    public function a_person_gets_the_most_generous_of_their_roles_and_groups()
+    {
+        $this->user('both@example.com', ['editor'], ['south-team']);
+
+        $response = $this->actingAs($this->super())
+            ->getJson($this->check(['email' => 'both@example.com']))
+            ->assertOk();
+
+        $levels = $this->levels($response);
+
+        $this->assertSame('full', $levels['north']);
+        $this->assertSame('full', $levels['south']);
+        $this->assertSame('view', $levels['shared']);
+        $this->assertCount(4, $response->json('rules'));
+    }
+
+    #[Test]
+    public function super_admins_and_container_managers_are_shown_as_never_restricted()
+    {
+        $super = $this->super();
+
+        $this->actingAs($super)
+            ->getJson($this->check(['email' => 'super@example.com']))
+            ->assertOk()
+            ->assertJsonPath('exempt', true)
+            ->assertJsonPath('super', true);
+
+        $this->actingAs($super)
+            ->getJson($this->check(['subject' => 'role:manager']))
+            ->assertOk()
+            ->assertJsonPath('exempt', true)
+            ->assertJsonPath('super', false);
+    }
+
+    #[Test]
+    public function checking_a_person_needs_permission_to_view_users()
+    {
+        $this->user('editor@example.com', ['editor']);
+
+        $this->actingAs($this->user('manager@example.com', ['manager']))
+            ->getJson($this->check(['email' => 'editor@example.com']))
+            ->assertForbidden();
+
+        $this->actingAs($this->user('people@example.com', ['people']))
+            ->getJson($this->check(['email' => 'editor@example.com']))
+            ->assertOk()
+            ->assertJsonPath('containers.0.restricted', true);
+    }
+
+    #[Test]
+    public function unknown_people_and_roles_get_a_clear_message()
+    {
+        $super = $this->super();
+
+        $this->actingAs($super)
+            ->getJson($this->check(['email' => 'nobody@example.com']))
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Nobody with that email address was found.');
+
+        $this->actingAs($super)
+            ->getJson($this->check(['subject' => 'role:nope']))
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Choose a role or a user group.');
+    }
+
+    #[Test]
+    public function checking_a_role_or_group_creates_no_users()
+    {
+        $super = $this->super();
+        $before = User::all()->count();
+
+        $this->actingAs($super)->getJson($this->check(['subject' => 'role:editor']))->assertOk();
+        $this->actingAs($super)->getJson($this->check(['subject' => 'group:south-team']))->assertOk();
+
+        $this->assertSame($before, User::all()->count());
+    }
+
+    #[Test]
+    public function the_overview_matches_what_the_asset_browser_lets_an_editor_open()
+    {
+        $levels = $this->levels(
+            $this->actingAs($this->super())->getJson($this->check(['subject' => 'role:editor']))
+        );
+
+        $editor = $this->user('editor@example.com', ['editor']);
+
+        foreach ($levels as $path => $access) {
+            $status = $this->actingAs($editor)
+                ->getJson($this->cp('assets/browse/folders/assets'.($path === '' ? '' : '/'.$path)))
+                ->status();
+
+            $this->assertSame($access === 'hidden' ? 403 : 200, $status, "Folder '{$path}' is {$access} in the overview");
+        }
+    }
+}
