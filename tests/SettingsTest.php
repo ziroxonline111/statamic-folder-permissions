@@ -9,9 +9,9 @@ use Statamic\Statamic;
 class SettingsTest extends TestCase
 {
     #[Test]
-    public function the_rules_show_as_a_table_from_statamic_6_39()
+    public function the_rules_show_as_a_table_from_statamic_6_45()
     {
-        $this->assertSame('table', Settings::gridMode('6.39.0'));
+        $this->assertSame('table', Settings::gridMode('6.45.0'));
         $this->assertSame('table', Settings::gridMode('v6.45.0'));
         $this->assertSame('table', Settings::gridMode('7.0.0'));
     }
@@ -21,6 +21,7 @@ class SettingsTest extends TestCase
     {
         $this->assertSame('stacked', Settings::gridMode('6.30.0'));
         $this->assertSame('stacked', Settings::gridMode('6.38.2'));
+        $this->assertSame('stacked', Settings::gridMode('6.44.3'));
         $this->assertSame('stacked', Settings::gridMode(''));
     }
 

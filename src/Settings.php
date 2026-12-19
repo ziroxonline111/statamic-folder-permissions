@@ -10,9 +10,10 @@ use Statamic\Statamic;
 class Settings
 {
     /**
-     * The rules show as a table from Statamic 6.39. Before that, the role, group
-     * and container pickers throw errors in a grid table that already has rows
-     * (fixed in statamic/cms#15485), so older versions get one card per rule.
+     * The rules show as a table from Statamic 6.45 and as one card per rule before that.
+     * Before 6.39 the role, group and container pickers throw errors in a grid table that
+     * already has rows (statamic/cms#15485), and 6.45 is the first version the table has
+     * been tested on.
      */
     public static function gridMode(?string $version = null): string
     {
@@ -24,7 +25,7 @@ class Settings
             }
         }
 
-        return version_compare(ltrim($version, 'v'), '6.39.0', '>=') ? 'table' : 'stacked';
+        return version_compare(ltrim($version, 'v'), '6.45.0', '>=') ? 'table' : 'stacked';
     }
 
     public static function blueprint(?string $mode = null): array
