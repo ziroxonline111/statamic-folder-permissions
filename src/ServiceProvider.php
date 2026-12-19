@@ -1,0 +1,54 @@
+<?php
+
+namespace KareliaLabs\FolderPermissions;
+
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
+use KareliaLabs\FolderPermissions\Http\Middleware\EnforceFolderAccess;
+use KareliaLabs\FolderPermissions\Overrides\MoveAsset;
+use KareliaLabs\FolderPermissions\Overrides\MoveAssetFolder;
+use Statamic\Facades\User;
+use Statamic\Hooks\CP\AssetsIndexQuery;
+use Statamic\Providers\AddonServiceProvider;
+
+class ServiceProvider extends AddonServiceProvider
+{
+    protected $middlewareGroups = [
+        'statamic.cp.authenticated' => [
+            EnforceFolderAccess::class,
+        ],
+    ];
+
+    public function bootAddon()
+    {
+        $this->registerSettingsBlueprint(fn () => Settings::blueprint());
+
+        Gate::before(fn ($user, $ability, $arguments = []) => AccessGate::before($user, $ability, (array) $arguments));
+
+        MoveAsset::register();
+        MoveAssetFolder::register();
+        $this->app->bind(\Statamic\Actions\MoveAsset::class, MoveAsset::class);
+        $this->app->bind(\Statamic\Actions\MoveAssetFolder::class, MoveAssetFolder::class);
+
+        AssetsIndexQuery::hook('query', function ($payload, $next) {
+            $folders = FolderAccess::for(User::current())->visibleFolders($payload->container->handle());
+
+            if ($folders !== null) {
+                $payload->query->whereIn('folder', $folders);
+            }
+
+            return $next($payload);
+        });
+
+        Event::listen([
+            \Statamic\Events\AddonSettingsSaved::class,
+            \Statamic\Events\RoleSaved::class,
+            \Statamic\Events\RoleDeleted::class,
+            \Statamic\Events\UserGroupSaved::class,
+            \Statamic\Events\UserGroupDeleted::class,
+            \Statamic\Events\UserSaved::class,
+            \Statamic\Events\AssetFolderSaved::class,
+            \Statamic\Events\AssetFolderDeleted::class,
+        ], fn () => Rules::flush());
+    }
+}
