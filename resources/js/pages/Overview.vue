@@ -76,13 +76,21 @@ onMounted(() => subject.value && check());
                 : __('Choose a role or a user group to see every asset folder it can reach. Rules only take access away: within their folders, Statamic\'s own permissions still decide what they may do.')"
         />
 
-        <Alert v-if="!pro" variant="warning" class="mb-6" :heading="__('Roles need Statamic Pro')">
-            {{ __('Roles and user groups are part of Statamic Pro. On Statamic Core only the super admin signs in, and super admins always see every folder.') }}
-        </Alert>
+        <Alert
+            v-if="!pro"
+            variant="warning"
+            class="mb-6"
+            :heading="__('Roles need Statamic Pro')"
+            :text="__('Roles and user groups are part of Statamic Pro. On Statamic Core only the super admin signs in, and super admins always see every folder.')"
+        />
 
-        <Alert v-else-if="!ruleCount" variant="tip" class="mb-6" :heading="__('No rules yet')">
-            {{ __('Everyone keeps Statamic\'s own permissions. Add a rule to give a role or user group its own folders.') }}
-        </Alert>
+        <Alert
+            v-else-if="!ruleCount"
+            variant="tip"
+            class="mb-6"
+            :heading="__('No rules yet')"
+            :text="__('Everyone keeps Statamic\'s own permissions. Add a rule to give a role or user group its own folders.')"
+        />
 
         <Panel class="mb-6">
             <div class="grid items-end gap-4 p-4" :class="{ 'sm:grid-cols-[minmax(0,20rem)_auto_minmax(0,1fr)]': canCheckPeople, 'sm:grid-cols-[minmax(0,20rem)]': !canCheckPeople }">
@@ -111,11 +119,15 @@ onMounted(() => subject.value && check());
         <Alert v-if="error" variant="error" class="mb-6" :text="error" />
 
         <template v-if="result">
-            <Alert v-if="result.exempt" variant="success" class="mb-6" :heading="__('Sees every folder')">
-                {{ result.super
+            <Alert
+                v-if="result.exempt"
+                variant="success"
+                class="mb-6"
+                :heading="__('Sees every folder')"
+                :text="result.super
                     ? __('Super admins are never restricted by folder rules.')
-                    : __('People who may configure asset containers are never restricted by folder rules.') }}
-            </Alert>
+                    : __('People who may configure asset containers are never restricted by folder rules.')"
+            />
 
             <template v-else>
                 <Panel v-if="result.rules.length" class="mb-6" :heading="__('Rules that apply to :name', { name: checkedLabel })">
