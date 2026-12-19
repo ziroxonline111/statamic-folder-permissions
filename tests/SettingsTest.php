@@ -65,4 +65,21 @@ class SettingsTest extends TestCase
             $this->save([['roles' => ['editor'], 'folder' => $folder]])->assertOk();
         }
     }
+
+    #[Test]
+    public function a_rule_that_could_not_be_read_afterwards_is_not_saved()
+    {
+        foreach ([
+            [['roles' => ['editor'], 'folder' => ['north']], 'Rule 1 has a folder that is not text.'],
+            [['roles' => [['editor']], 'folder' => 'north'], 'Rule 1 lists its roles or user groups in a way that cannot be read.'],
+            [['roles' => ['editor'], 'container' => ['assets', 'other']], 'Rule 1 has no asset container.'],
+            [['roles' => ['editor'], 'access' => 'everything'], 'Rule 1: choose Full access, View only or Hidden.'],
+        ] as [$rule, $message]) {
+            $this->save([$rule])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['rules' => $message]);
+
+            $this->assertNull(Rules::file(), $message);
+        }
+    }
 }

@@ -109,6 +109,80 @@ class UnreadableRulesTest extends TestCase
     }
 
     #[Test]
+    public function the_same_error_is_logged_once_and_not_on_every_request()
+    {
+        Exceptions::fake();
+
+        $this->leaveAMergeConflict();
+
+        // Every request reads the rules again: each one starts with an empty request cache.
+        foreach (range(1, 5) as $request) {
+            Rules::flush();
+            $this->assertTrue(Rules::unreadable());
+        }
+
+        Exceptions::assertReportedCount(1);
+
+        // A different problem is logged too.
+        $this->writeSettings("rules: oops\n");
+        $this->assertTrue(Rules::unreadable());
+        Exceptions::assertReportedCount(2);
+    }
+
+    #[Test]
+    public function the_error_shown_to_managers_says_where_not_how_the_server_is_laid_out()
+    {
+        $this->leaveAMergeConflict();
+        $this->assertMatchesRegularExpression('/^Line \d+ of the rules file is not valid YAML\.$/', Rules::problem());
+
+        $this->writeSettings("just some text\n");
+        $this->assertSame('Line 1 of the rules file is not valid YAML.', Rules::problem());
+
+        // Statamic fails on a file with only a comment in it, with an error that
+        // names the server's folders. Managers get a plain sentence; the log has the rest.
+        $this->writeSettings("# No rules yet\n");
+        $this->assertSame('The rules file could not be read.', Rules::problem());
+        $this->assertStringNotContainsString(base_path(), Rules::problem());
+    }
+
+    #[Test]
+    public function an_empty_or_cut_off_file_closes_every_folder()
+    {
+        // Saving the settings is not one step: a request that reads the file in
+        // between finds it empty. That must not open every folder.
+        foreach (['', "\n", "  \n\n"] as $yaml) {
+            $this->writeSettings($yaml);
+
+            $this->assertSame('The rules file is empty.', Rules::problem(), json_encode($yaml));
+            $this->browse($this->author, 'south')->assertForbidden();
+        }
+
+        foreach (["rules:\n", "rules: ~\n", "rules: ''\n"] as $yaml) {
+            $this->writeSettings($yaml);
+
+            $this->assertSame('The rules are not a list. To have no rules, delete the file or write rules: []', Rules::problem(), $yaml);
+            $this->browse($this->author, 'south')->assertForbidden();
+        }
+
+        $this->writeSettings("rules:\n  - roles: [editor]\n    container: assets\n    folder: north\n    access: full\n  -\n");
+        $this->assertSame('Rule 2 could not be read.', Rules::problem());
+    }
+
+    #[Test]
+    public function a_file_without_its_rules_line_closes_every_folder()
+    {
+        // The rules without the "rules:" line above them.
+        $this->writeSettings("- roles: [editor]\n  container: assets\n  folder: north\n  access: full\n");
+        $this->assertSame('The rules file is a list. The line rules: may be missing at the top.', Rules::problem());
+        $this->browse($this->author, 'south')->assertForbidden();
+
+        // A typing mistake in "rules".
+        $this->writeSettings("rule:\n  - roles: [editor]\n    container: assets\n    folder: north\n    access: full\n");
+        $this->assertSame('The rules file has "rule", which is not a setting of Folder Permissions.', Rules::problem());
+        $this->browse($this->author, 'south')->assertForbidden();
+    }
+
+    #[Test]
     public function the_overview_says_the_rules_cannot_be_read_and_where_they_are()
     {
         $this->leaveAMergeConflict();
@@ -136,7 +210,7 @@ class UnreadableRulesTest extends TestCase
     {
         $this->writeSettings("rules: oops\n");
 
-        $this->assertSame('The rules are not a list.', Rules::problem());
+        $this->assertSame('The rules are not a list. To have no rules, delete the file or write rules: []', Rules::problem());
         $this->browse($this->editor, 'north')->assertForbidden();
         $this->browse($this->author, 'south')->assertForbidden();
     }
@@ -145,14 +219,15 @@ class UnreadableRulesTest extends TestCase
     public function a_rule_that_cannot_be_read_closes_every_folder()
     {
         foreach ([
-            '  - just some text',
-            "  - roles: [editor]\n    folder: south\n    access: hidden",
-            "  - roles: [editor]\n    container: assets\n    folder: [south]\n    access: hidden",
-            "  - roles: [[editor]]\n    container: assets\n    folder: south\n    access: hidden",
-        ] as $second) {
+            '  - just some text' => 'Rule 2 could not be read.',
+            "  - roles: [editor]\n    folder: south\n    access: hidden" => 'Rule 2 has no asset container.',
+            "  - roles: [editor]\n    container: [assets, other]\n    folder: south\n    access: hidden" => 'Rule 2 has no asset container.',
+            "  - roles: [editor]\n    container: assets\n    folder: [south]\n    access: hidden" => 'Rule 2 has a folder that is not text.',
+            "  - roles: [[editor]]\n    container: assets\n    folder: south\n    access: hidden" => 'Rule 2 lists its roles or user groups in a way that cannot be read.',
+        ] as $second => $problem) {
             $this->writeSettings("rules:\n  - roles: [editor]\n    container: assets\n    folder: north\n    access: full\n{$second}\n");
 
-            $this->assertSame('Rule 2 could not be read.', Rules::problem(), $second);
+            $this->assertSame($problem, Rules::problem(), $second);
             $this->browse($this->editor, 'north')->assertForbidden();
         }
     }
@@ -161,6 +236,11 @@ class UnreadableRulesTest extends TestCase
     public function an_empty_rules_list_and_a_missing_file_mean_no_rules()
     {
         $this->writeSettings("rules: []\n");
+        $this->assertFalse(Rules::unreadable());
+        $this->browse($this->editor, 'south')->assertOk();
+
+        // What the settings page saves once every rule is removed.
+        $this->writeSettings("{  }\n");
         $this->assertFalse(Rules::unreadable());
         $this->browse($this->editor, 'south')->assertOk();
 
@@ -179,11 +259,10 @@ class UnreadableRulesTest extends TestCase
         $this->browse($this->editor, 'north')->assertForbidden();
 
         // Fixed by hand: Statamic's settings page cannot open a file that does not parse.
-        File::delete($this->settingsFile());
+        File::put($this->settingsFile(), "rules:\n  - roles: [editor]\n    container: assets\n    folder: north\n    access: full\n");
 
-        $this->rules([
-            ['roles' => ['editor'], 'container' => 'assets', 'folder' => 'north', 'access' => 'full'],
-        ]);
+        // The next request reads the file again. Nothing outside the request remembers the problem.
+        Rules::flush();
 
         $this->browse($this->editor, 'north')->assertOk();
         $this->browse($this->editor, 'south')->assertForbidden();

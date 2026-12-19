@@ -23,6 +23,11 @@ const problemText = computed(() => [
     __('The error was: :problem', { problem: props.problem }),
 ].join(' '));
 
+// Statamic's panel headings are HTML. A role, group or email address in one is shown as written.
+function escapeHtml(text) {
+    return String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
 // Each folder name is its own part of the address.
 function browseUrl(container, folder) {
     return container.browseUrl + (folder.path ? '/' + folder.path.split('/').map(encodeURIComponent).join('/') : '');
@@ -91,13 +96,11 @@ onMounted(() => subject.value && check());
                 : __('See every asset folder a role or a user group can reach. Rules only take access away: Statamic\'s own permissions still apply inside their folders.')"
         />
 
-        <Alert
-            v-if="problem"
-            variant="error"
-            class="mb-6"
-            :heading="__('Folder Permissions cannot read its rules')"
-            :text="problemText"
-        />
+        <!-- The problem quotes the rules file, so it is shown as text, never as HTML. -->
+        <Alert v-if="problem" variant="error" class="mb-6">
+            <Heading :text="__('Folder Permissions cannot read its rules')" />
+            <Description>{{ problemText }}</Description>
+        </Alert>
 
         <Alert
             v-else-if="!pro"
@@ -139,7 +142,9 @@ onMounted(() => subject.value && check());
             </div>
         </Panel>
 
-        <Alert v-if="error" variant="error" class="mb-6" :text="error" />
+        <Alert v-if="error" variant="error" class="mb-6">
+            <Description>{{ error }}</Description>
+        </Alert>
 
         <template v-if="result">
             <Alert
@@ -153,7 +158,7 @@ onMounted(() => subject.value && check());
             />
 
             <template v-else>
-                <Panel v-if="result.rules.length" class="mb-6" :heading="__('Rules that apply to :name', { name: checkedLabel })">
+                <Panel v-if="result.rules.length" class="mb-6" :heading="__('Rules that apply to :name', { name: escapeHtml(checkedLabel) })">
                     <div class="divide-y divide-gray-100 dark:divide-gray-800">
                         <div v-for="(rule, i) in result.rules" :key="i" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
                             <span class="font-medium">{{ rule.container }}</span>
@@ -197,7 +202,7 @@ onMounted(() => subject.value && check());
                     </div>
                 </Panel>
 
-                <Panel v-if="open.length" class="mb-6" :heading="__('Containers without rules for :name', { name: checkedLabel })">
+                <Panel v-if="open.length" class="mb-6" :heading="__('Containers without rules for :name', { name: escapeHtml(checkedLabel) })">
                     <div class="px-4 pb-4 text-sm text-gray-600 dark:text-gray-400">
                         <p class="mb-2">{{ open.map((c) => c.title).join(', ') }}</p>
                         <p>{{ __('Here Statamic\'s own permissions apply, folder by folder, as if the addon was not installed.') }}</p>

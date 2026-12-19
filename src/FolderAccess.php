@@ -147,28 +147,99 @@ class FolderAccess
     }
 
     /**
-     * Whether the files in a folder and in every folder inside it may be seen,
-     * as downloading a whole folder needs.
+     * Whether a whole folder may be downloaded: the files may be seen in every
+     * folder the download reaches.
      */
     public function canSeeAll(?string $container, $folder): bool
+    {
+        return $this->allowsAll($container, $folder, fn ($path) => $this->canSee($container, $path));
+    }
+
+    /**
+     * Whether a whole folder may be renamed, moved or deleted: the folder and
+     * the folder it is in may be changed, and so may every folder the action
+     * reaches.
+     */
+    public function canChangeAll(?string $container, $folder): bool
+    {
+        return $this->canChangeFolder($container, $folder)
+            && $this->allowsAll($container, $folder, fn ($path) => $this->canChange($container, $path));
+    }
+
+    private function allowsAll(?string $container, $folder, \Closure $allows): bool
     {
         if (! $this->restricts($container)) {
             return true;
         }
 
-        $folder = Rules::normalize($folder);
+        $reached = $this->reached($container, $folder);
 
-        if (! $this->canSee($container, $folder)) {
+        if ($reached === null) {
             return false;
         }
 
-        foreach (AssetContainer::find($container)?->folders($folder === '' ? '/' : $folder, true) ?? [] as $path) {
-            if (! $this->canSee($container, $path)) {
+        foreach ($reached as $path) {
+            if (! $allows($path)) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /**
+     * Every folder that an action on a whole folder reaches: the folder, every
+     * folder inside it, and every folder that Statamic's own search for the
+     * folder's files finds files in. Deleting, moving and downloading a folder
+     * all use that search, and it ignores letter case (on some databases,
+     * accents too), so it can reach a folder whose name only looks alike.
+     *
+     * Null when the folder is not written exactly the way it exists: such a
+     * path can only reach more than the folder it names.
+     *
+     * @return string[]|null
+     */
+    public function reached(?string $container, $folder): ?array
+    {
+        $object = $container === null ? null : AssetContainer::find($container);
+
+        if (! $object || ! is_string($folder)) {
+            return null;
+        }
+
+        $top = $folder === '' || $folder === '/';
+
+        return Rules::cache()->once('reached.'.md5($container."\0".$folder), function () use ($object, $folder, $top) {
+            $folders = $this->folders($object);
+
+            if (! $top && ! in_array($folder, $folders, true)) {
+                return null;
+            }
+
+            $reached = $top ? array_merge([''], $folders) : array_merge([$folder], array_filter(
+                $folders,
+                fn ($path) => str_starts_with($path, $folder.'/')
+            ));
+
+            foreach ($object->assetFolder($top ? '/' : $folder)->assets(true) as $asset) {
+                $reached[] = (string) $asset->folder();
+            }
+
+            return array_values(array_unique($reached));
+        });
+    }
+
+    /**
+     * Every folder in a container, written exactly as the disk has it.
+     *
+     * @return string[]
+     */
+    private function folders($container): array
+    {
+        return Rules::cache()->once('folders.'.md5($container->handle()), fn () => collect($container->folders())
+            ->map(fn ($folder) => (string) $folder)
+            ->values()
+            ->all());
     }
 
     /**
@@ -199,7 +270,8 @@ class FolderAccess
     /**
      * Whether a folder itself may be renamed, moved or deleted: it takes full
      * access to the folder and to the folder it is in, so nobody can rename or
-     * delete the folder their own rule is about.
+     * delete the folder their own rule is about. canChangeAll() also checks
+     * everything inside it.
      */
     public function canChangeFolder(?string $container, $folder): bool
     {

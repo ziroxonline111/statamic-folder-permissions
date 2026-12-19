@@ -75,5 +75,9 @@ class ServiceProvider extends AddonServiceProvider
             \Statamic\Events\AssetFolderSaved::class,
             \Statamic\Events\AssetFolderDeleted::class,
         ], fn () => Rules::flush());
+
+        // A queue worker runs many jobs in one process, and Statamic's request
+        // cache is not emptied between them. Each job reads the rules afresh.
+        Event::listen(\Illuminate\Queue\Events\JobProcessing::class, fn () => Rules::flush());
     }
 }

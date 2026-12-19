@@ -288,6 +288,72 @@ class ControlPanelTest extends TestCase
     }
 
     #[Test]
+    public function a_folder_written_in_other_letters_cannot_be_deleted_renamed_or_moved()
+    {
+        // The README's recipe for hiding one folder: everything, except north/archive.
+        $this->role('almost-all', $this->allAssetPermissions());
+        $this->rules([
+            ['roles' => ['almost-all'], 'container' => 'assets', 'folder' => '', 'access' => 'full'],
+            ['roles' => ['almost-all'], 'container' => 'assets', 'folder' => 'north/archive', 'access' => 'hidden'],
+        ]);
+        $user = $this->user('almost-all@example.com', ['almost-all']);
+
+        // Statamic finds a folder's files ignoring letter case, so "North" would reach north/archive.
+        foreach (['North', 'NORTH', 'north/'] as $folder) {
+            foreach (['delete' => [], 'rename_asset_folder' => ['name' => 'renamed'], 'move_asset_folder' => ['folder' => 'shared']] as $action => $values) {
+                $this->actingAs($user)
+                    ->postJson(cp_route('assets.folders.actions.run', 'assets'), [
+                        'action' => $action,
+                        'selections' => [$folder],
+                        'values' => $values,
+                        'context' => ['container' => 'assets'],
+                    ])
+                    ->assertForbidden();
+            }
+        }
+
+        Storage::disk('assets')->assertExists('north/archive/old.txt');
+        Storage::disk('assets')->assertExists('north/a.txt');
+
+        // The folder written as it is still cannot be deleted, since north/archive is inside.
+        $this->actingAs($user)
+            ->postJson(cp_route('assets.folders.actions.run', 'assets'), [
+                'action' => 'delete',
+                'selections' => ['north'],
+                'values' => [],
+                'context' => ['container' => 'assets'],
+            ])
+            ->assertForbidden();
+
+        // A folder with nothing hidden inside can.
+        $this->actingAs($user)
+            ->postJson(cp_route('assets.folders.actions.run', 'assets'), [
+                'action' => 'delete',
+                'selections' => ['south'],
+                'values' => [],
+                'context' => ['container' => 'assets'],
+            ])
+            ->assertSuccessful();
+
+        Storage::disk('assets')->assertMissing('south/secret.txt');
+    }
+
+    #[Test]
+    public function a_folder_in_a_container_that_does_not_exist_is_refused()
+    {
+        $this->actingAs($this->editor)
+            ->postJson(cp_route('assets.folders.actions.run', 'assets'), [
+                'action' => 'delete',
+                'selections' => ['north/sub'],
+                'values' => [],
+                'context' => ['container' => 'nowhere'],
+            ])
+            ->assertForbidden();
+
+        Storage::disk('assets')->assertExists('north/sub/x.txt');
+    }
+
+    #[Test]
     public function subfolders_of_an_allowed_folder_can_be_renamed()
     {
         $this->actingAs($this->editor)

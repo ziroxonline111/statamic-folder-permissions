@@ -2,9 +2,13 @@
 
 namespace KareliaLabs\FolderPermissions;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Statamic\Addons\FileSettingsRepository;
+use Statamic\Contracts\Addons\SettingsRepository;
 use Statamic\Facades\Addon;
 use Statamic\Facades\Blink;
+use Statamic\Yaml\ParseException;
 
 /**
  * The folder rules saved in the Control Panel (Tools > Addons > Folder Permissions).
@@ -13,9 +17,10 @@ use Statamic\Facades\Blink;
  * (and everything inside it) in this asset container.
  *
  * The rules are read strictly. When they cannot be read (a settings file that
- * does not parse, or a rule that is not in the form the settings page saves),
- * nothing is guessed: problem() says why, and FolderAccess closes every asset
- * container to everyone who is not exempt until the rules are fixed.
+ * does not parse, is empty or has no list of rules, or a rule that is not in
+ * the form the settings page saves), nothing is guessed: problem() says why,
+ * and FolderAccess closes every asset container to everyone who is not exempt
+ * until the rules are fixed. No file, or an empty list, means no rules.
  */
 class Rules
 {
@@ -115,36 +120,54 @@ class Rules
     protected static function load(): array
     {
         return static::cache()->once('rules', function () {
-            try {
-                $rules = Addon::get(static::PACKAGE)?->settings()?->get('rules');
-            } catch (\Throwable $e) {
-                report($e);
+            // Saving the settings first empties the file, then writes it. A
+            // request that reads it in between must not find "no rules".
+            $file = static::settingsFile();
 
-                return ['rules' => [], 'problem' => $e->getMessage() ?: get_class($e)];
+            if ($file !== null && File::exists($file) && trim((string) File::get($file)) === '') {
+                return static::unreadableBecause(__('The rules file is empty.'));
             }
 
-            if ($rules === null) {
+            try {
+                $settings = Addon::get(static::PACKAGE)?->settings();
+                $saved = $settings?->raw() ?? [];
+                $rules = $settings?->get('rules');
+            } catch (\Throwable $e) {
+                $problem = static::describe($e);
+                static::report($e, $problem);
+
+                return ['rules' => [], 'problem' => $problem];
+            }
+
+            // No file, or what the settings page saves once every rule is removed.
+            if ($saved === []) {
                 return ['rules' => [], 'problem' => null];
             }
 
+            if (array_is_list($saved)) {
+                return static::unreadableBecause(__('The rules file is a list. The line rules: may be missing at the top.'));
+            }
+
+            foreach (array_keys($saved) as $key) {
+                if ($key !== 'rules') {
+                    return static::unreadableBecause(__('The rules file has ":key", which is not a setting of Folder Permissions.', ['key' => $key]));
+                }
+            }
+
+            // Statamic hands every value over as text, so "rules:" with nothing
+            // after it arrives as an empty text, not as an empty list.
             if (! is_array($rules) || ! array_is_list($rules)) {
-                return static::unreadableBecause(__('The rules are not a list.'));
+                return static::unreadableBecause(__('The rules are not a list. To have no rules, delete the file or write rules: []'));
             }
 
             $clean = [];
 
             foreach ($rules as $i => $rule) {
-                if ($rule === null) {
-                    continue;
+                if ($fault = static::fault($rule, $i + 1)) {
+                    return static::unreadableBecause($fault);
                 }
 
-                $rule = static::clean($rule);
-
-                if ($rule === false) {
-                    return static::unreadableBecause(__('Rule :number could not be read.', ['number' => $i + 1]));
-                }
-
-                if ($rule !== null) {
+                if ($rule = static::clean($rule)) {
                     $clean[] = $rule;
                 }
             }
@@ -153,43 +176,103 @@ class Rules
         });
     }
 
+    /**
+     * Why a rule cannot be used, or null when it can. The settings page
+     * refuses to save such a rule, and loading one closes every folder.
+     */
+    public static function fault($rule, int $number): ?string
+    {
+        if (! is_array($rule) || array_is_list($rule) && $rule !== []) {
+            return __('Rule :number could not be read.', ['number' => $number]);
+        }
+
+        if (static::container($rule) === null) {
+            return __('Rule :number has no asset container.', ['number' => $number]);
+        }
+
+        if (! is_string($rule['folder'] ?? '')) {
+            return __('Rule :number has a folder that is not text.', ['number' => $number]);
+        }
+
+        if (! static::isListOfHandles($rule['roles'] ?? []) || ! static::isListOfHandles($rule['groups'] ?? [])) {
+            return __('Rule :number lists its roles or user groups in a way that cannot be read.', ['number' => $number]);
+        }
+
+        return null;
+    }
+
+    /**
+     * The container a rule is for: the settings page saves it as text, or as
+     * a list with one container in it.
+     */
+    public static function container(array $rule): ?string
+    {
+        $container = $rule['container'] ?? null;
+        $container = is_array($container) && count($container) === 1 ? reset($container) : $container;
+
+        return is_string($container) && trim($container) !== '' ? trim($container) : null;
+    }
+
+    /**
+     * The settings file, when Statamic keeps addon settings in files.
+     */
+    private static function settingsFile(): ?string
+    {
+        $addon = Addon::get(static::PACKAGE);
+
+        if (! $addon || ! app(SettingsRepository::class) instanceof FileSettingsRepository) {
+            return null;
+        }
+
+        return resource_path("addons/{$addon->slug()}.yaml");
+    }
+
+    /**
+     * What managers see on the overview page. A YAML mistake names its line;
+     * anything else gets a plain sentence, because such errors can name the
+     * server's folders. The site's log has the whole error.
+     */
+    private static function describe(\Throwable $e): string
+    {
+        if ($e instanceof ParseException && $e->getLine() > 0) {
+            return __('Line :line of the rules file is not valid YAML.', ['line' => $e->getLine()]);
+        }
+
+        return __('The rules file could not be read.');
+    }
+
     private static function unreadableBecause(string $problem): array
     {
-        report(new \UnexpectedValueException('Karelia Folder Permissions: '.$problem));
+        static::report(new \UnexpectedValueException('Karelia Folder Permissions: '.$problem), $problem);
 
         return ['rules' => [], 'problem' => $problem];
     }
 
     /**
-     * A rule the way FolderAccess uses it, null for a rule that applies to
-     * nobody, and false for a rule that cannot be read.
+     * Every request reads the rules again, so the same problem is logged at
+     * most once every ten minutes.
      */
-    protected static function clean($rule): array|null|false
+    private static function report(\Throwable $e, string $problem): void
     {
-        if (! is_array($rule)) {
-            return false;
+        try {
+            $first = Cache::add('karelia-folder-permissions.reported.'.sha1($problem), true, now()->addMinutes(10));
+        } catch (\Throwable) {
+            $first = true;
         }
 
-        if (($rule['enabled'] ?? true) === false) {
-            return null;
+        if ($first) {
+            report($e);
         }
+    }
 
-        $container = $rule['container'] ?? null;
-        $container = is_array($container) && count($container) === 1 ? reset($container) : $container;
-
-        $folder = $rule['folder'] ?? '';
-        $roles = $rule['roles'] ?? [];
-        $groups = $rule['groups'] ?? [];
-
-        if (! is_string($container) || trim($container) === ''
-            || ! is_string($folder)
-            || ! static::isListOfHandles($roles)
-            || ! static::isListOfHandles($groups)) {
-            return false;
-        }
-
-        $roles = array_values((array) $roles);
-        $groups = array_values((array) $groups);
+    /**
+     * A rule the way FolderAccess uses it, or null for a rule that applies to
+     * nobody. The rule has passed fault() first.
+     */
+    protected static function clean(array $rule): ?array
+    {
+        $roles = static::handles($rule['roles'] ?? []);
+        $groups = static::handles($rule['groups'] ?? []);
 
         if (! $roles && ! $groups) {
             return null;
@@ -198,8 +281,8 @@ class Rules
         return [
             'roles' => $roles,
             'groups' => $groups,
-            'container' => trim($container),
-            'folder' => static::normalize($folder),
+            'container' => static::container($rule),
+            'folder' => static::normalize($rule['folder'] ?? ''),
             'access' => static::level($rule['access'] ?? null),
         ];
     }
@@ -217,6 +300,14 @@ class Rules
         return is_string($access)
             ? (static::LEVELS[strtolower(trim($access))] ?? self::HIDDEN)
             : self::HIDDEN;
+    }
+
+    /**
+     * @return string[]
+     */
+    private static function handles($value): array
+    {
+        return array_values(array_filter((array) $value, fn ($handle) => trim($handle) !== ''));
     }
 
     private static function isListOfHandles($value): bool
