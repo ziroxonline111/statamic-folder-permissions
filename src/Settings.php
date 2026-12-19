@@ -2,11 +2,31 @@
 
 namespace KareliaLabs\FolderPermissions;
 
+use Statamic\Statamic;
+
 /**
  * The settings page under Tools > Addons > Folder Permissions.
  */
 class Settings
 {
+    /**
+     * The rules show as a table from Statamic 6.39. Before that, the role, group
+     * and container pickers throw errors in a grid table that already has rows
+     * (fixed in statamic/cms#15485), so older versions get one card per rule.
+     */
+    public static function gridMode(?string $version = null): string
+    {
+        if ($version === null) {
+            try {
+                $version = (string) Statamic::version();
+            } catch (\Throwable) {
+                $version = '';
+            }
+        }
+
+        return version_compare(ltrim($version, 'v'), '6.39.0', '>=') ? 'table' : 'stacked';
+    }
+
     public static function blueprint(): array
     {
         return [
@@ -24,7 +44,7 @@ class Settings
                                         'display' => __('Rules'),
                                         'hide_display' => true,
                                         'full_width_setting' => true,
-                                        'mode' => 'table',
+                                        'mode' => self::gridMode(),
                                         'add_row' => __('Add rule'),
                                         'reorderable' => true,
                                         'fullscreen' => false,
