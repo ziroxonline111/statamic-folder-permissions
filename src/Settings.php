@@ -2,41 +2,13 @@
 
 namespace KareliaLabs\FolderPermissions;
 
-use Statamic\Statamic;
-
 /**
  * The settings page under Tools > Addons > Folder Permissions.
  */
 class Settings
 {
-    /**
-     * The rules show as a table from Statamic 6.45 and as one card per rule before that.
-     * Before 6.39 the role, group and container pickers throw errors in a grid table that
-     * already has rows (statamic/cms#15485), and 6.45 is the first version the table has
-     * been tested on.
-     */
-    public static function gridMode(?string $version = null): string
+    public static function blueprint(): array
     {
-        if ($version === null) {
-            try {
-                $version = (string) Statamic::version();
-            } catch (\Throwable) {
-                $version = '';
-            }
-        }
-
-        return version_compare(ltrim($version, 'v'), '6.45.0', '>=') ? 'table' : 'stacked';
-    }
-
-    public static function blueprint(?string $mode = null): array
-    {
-        $mode ??= self::gridMode();
-
-        // Cards only size fields at 25, 33, 50, 66, 75 or 100: there the fields sit in two
-        // rows, who and then where and how. Table columns add up to 100 and avoid those
-        // widths, so when a narrow screen turns the table into cards, each field is full width.
-        $width = fn (int $column, int $card) => $mode === 'table' ? $column : $card;
-
         return [
             'tabs' => [
                 'main' => [
@@ -52,9 +24,9 @@ class Settings
                                         'display' => __('Rules'),
                                         'hide_display' => true,
                                         'full_width_setting' => true,
-                                        'mode' => $mode,
-                                        // Narrower than this, five columns get cramped: show cards instead.
-                                        'stack_at' => 640,
+                                        // One card per rule, not a table: in a grid table, Statamic loads each
+                                        // row twice, and the pickers in saved rules lose their options.
+                                        'mode' => 'stacked',
                                         'add_row' => __('Add rule'),
                                         'reorderable' => true,
                                         'fullscreen' => false,
@@ -65,7 +37,7 @@ class Settings
                                                     'type' => 'user_roles',
                                                     'display' => __('Roles'),
                                                     'mode' => 'select',
-                                                    'width' => $width(22, 50),
+                                                    'width' => 50,
                                                 ],
                                             ],
                                             [
@@ -74,7 +46,7 @@ class Settings
                                                     'type' => 'user_groups',
                                                     'display' => __('User groups'),
                                                     'mode' => 'select',
-                                                    'width' => $width(18, 50),
+                                                    'width' => 50,
                                                 ],
                                             ],
                                             [
@@ -85,7 +57,7 @@ class Settings
                                                     'mode' => 'select',
                                                     'max_items' => 1,
                                                     'validate' => 'required',
-                                                    'width' => $width(20, 33),
+                                                    'width' => 33,
                                                 ],
                                             ],
                                             [
@@ -94,7 +66,7 @@ class Settings
                                                     'type' => 'text',
                                                     'display' => __('Folder'),
                                                     'placeholder' => __('Whole container'),
-                                                    'width' => $width(24, 33),
+                                                    'width' => 33,
                                                 ],
                                             ],
                                             [
@@ -108,7 +80,7 @@ class Settings
                                                         'hidden' => __('Hidden'),
                                                     ],
                                                     'default' => 'full',
-                                                    'width' => $width(16, 33),
+                                                    'width' => 33,
                                                 ],
                                             ],
                                         ],
